@@ -7,21 +7,33 @@
     "development": {
       "developmentClient": true,
       "distribution": "internal",
-      "channel": "development"
+      "channel": "development",
+      "env": {
+        "EXPO_PUBLIC_CONVEX_URL": "https://tangible-kangaroo-467.convex.cloud",
+        "EXPO_PUBLIC_CONVEX_SITE_URL": "https://tangible-kangaroo-467.convex.site"
+      }
     },
     "preview": {
       "distribution": "internal",
       "android": {
         "buildType": "apk"
       },
-      "channel": "preview"
+      "channel": "preview",
+      "env": {
+        "EXPO_PUBLIC_CONVEX_URL": "https://tangible-kangaroo-467.convex.cloud",
+        "EXPO_PUBLIC_CONVEX_SITE_URL": "https://tangible-kangaroo-467.convex.site"
+      }
     },
     "production": {
       "autoIncrement": true,
       "android": {
         "buildType": "app-bundle"
       },
-      "channel": "production"
+      "channel": "production",
+      "env": {
+        "EXPO_PUBLIC_CONVEX_URL": "https://notable-mouse-576.convex.cloud",
+        "EXPO_PUBLIC_CONVEX_SITE_URL": "https://notable-mouse-576.convex.site"
+      }
     }
   },
   "submit": {
