@@ -6,7 +6,7 @@
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "veda",
-    "userInterfaceStyle": "dark",
+    "userInterfaceStyle": "automatic",
     "runtimeVersion": {
       "policy": "appVersion"
     },
@@ -15,7 +15,7 @@
     },
     "ios": {
       "supportsTablet": false,
-      "userInterfaceStyle": "dark",
+      "userInterfaceStyle": "automatic",
       "bundleIdentifier": "com.lawrencejr.veda",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
