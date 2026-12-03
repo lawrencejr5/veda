@@ -5,12 +5,12 @@ import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import * as SystemUI from "expo-system-ui";
 import { useEffect } from "react";
-import { Appearance, Platform } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import "react-native-reanimated";
 
 import { useColorScheme } from "@/components/useColorScheme";
 import Colors from "@/constants/Colors";
+import { hydrateThemePreference } from "@/constants/themePreference";
 
 const VedaLightTheme = {
   ...DefaultTheme,
@@ -86,11 +86,7 @@ function RootLayoutNav() {
   const colorScheme = useColorScheme();
 
   useEffect(() => {
-    if (Platform.OS !== "web") {
-      // Ensure Android/native follows the device theme even if an older build
-      // initialized AppCompatDelegate in dark mode.
-      Appearance.setColorScheme("auto");
-    }
+    void hydrateThemePreference();
   }, []);
 
   useEffect(() => {
