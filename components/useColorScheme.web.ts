@@ -1,8 +1,27 @@
-// NOTE: The default React Native styling doesn't support server rendering.
-// Server rendered styles should not change between the first render of the HTML
-// and the first render on the client. Typically, web developers will use CSS media queries
-// to render different styles on the client and server, these aren't directly supported in React Native
-// but can be achieved using a styling library like Nativewind.
-export function useColorScheme() {
+import { useSyncExternalStore } from 'react';
+
+const MEDIA_QUERY = '(prefers-color-scheme: dark)';
+
+function subscribe(callback: () => void) {
+  if (typeof window === 'undefined' || !window.matchMedia) {
+    return () => {};
+  }
+  const mediaQuery = window.matchMedia(MEDIA_QUERY);
+  mediaQuery.addEventListener('change', callback);
+  return () => mediaQuery.removeEventListener('change', callback);
+}
+
+function getSnapshot(): 'light' | 'dark' {
+  if (typeof window === 'undefined' || !window.matchMedia) {
+    return 'light';
+  }
+  return window.matchMedia(MEDIA_QUERY).matches ? 'dark' : 'light';
+}
+
+function getServerSnapshot(): 'light' | 'dark' {
   return 'light';
+}
+
+export function useColorScheme(): 'light' | 'dark' {
+  return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
 }

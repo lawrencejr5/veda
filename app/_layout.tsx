@@ -2,7 +2,10 @@ import { ConvexProvider, ConvexReactClient } from "convex/react";
 import { useFonts } from "expo-font";
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
+import { StatusBar } from "expo-status-bar";
+import * as SystemUI from "expo-system-ui";
 import { useEffect } from "react";
+import { Appearance, Platform } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import "react-native-reanimated";
 
@@ -82,12 +85,27 @@ export default function RootLayout() {
 function RootLayoutNav() {
   const colorScheme = useColorScheme();
 
+  useEffect(() => {
+    if (Platform.OS !== "web") {
+      // Ensure Android/native follows the device theme even if an older build
+      // initialized AppCompatDelegate in dark mode.
+      Appearance.setColorScheme("auto");
+    }
+  }, []);
+
+  useEffect(() => {
+    SystemUI.setBackgroundColorAsync(Colors[colorScheme].background).catch(
+      () => {}
+    );
+  }, [colorScheme]);
+
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <ConvexProvider client={convex}>
         <ThemeProvider
           value={colorScheme === "dark" ? VedaDarkTheme : VedaLightTheme}
         >
+          <StatusBar style={colorScheme === "dark" ? "light" : "dark"} />
           <Stack>
             <Stack.Screen name="(drawer)" options={{ headerShown: false }} />
             <Stack.Screen name="modal" options={{ presentation: "modal" }} />
