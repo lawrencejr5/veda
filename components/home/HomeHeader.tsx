@@ -1,11 +1,11 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
-import { DrawerActions } from '@react-navigation/native';
-import * as Haptics from 'expo-haptics';
-import { useNavigation } from 'expo-router';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import Ionicons from "@expo/vector-icons/Ionicons";
+import { DrawerActions } from "@react-navigation/native";
+import * as Haptics from "expo-haptics";
+import { useNavigation } from "expo-router";
+import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 
-import { useColorScheme } from '@/components/useColorScheme';
-import Colors from '@/constants/Colors';
+import { useColorScheme } from "@/components/useColorScheme";
+import Colors from "@/constants/Colors";
 
 type HomeHeaderProps = {
   title?: string;
@@ -16,7 +16,7 @@ type HomeHeaderProps = {
 };
 
 export function HomeHeader({
-  title = 'veda',
+  title = "xelma",
   showBrandDot = true,
   onPressSidebar,
   onPressNotifications,
@@ -27,7 +27,7 @@ export function HomeHeader({
   const colors = Colors[colorScheme];
 
   const triggerLightHaptic = () => {
-    if (Platform.OS !== 'web') {
+    if (Platform.OS !== "web") {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     }
   };
@@ -61,9 +61,13 @@ export function HomeHeader({
         </Pressable>
 
         <View style={styles.brandRow}>
-          <Text style={[styles.brandName, { color: colors.text }]}>{title}</Text>
+          <Text style={[styles.brandName, { color: colors.text }]}>
+            {title}
+          </Text>
           {showBrandDot && (
-            <View style={[styles.brandDot, { backgroundColor: colors.primary }]} />
+            <View
+              style={[styles.brandDot, { backgroundColor: colors.primary }]}
+            />
           )}
         </View>
       </View>
@@ -79,7 +83,7 @@ export function HomeHeader({
           styles.iconButton,
           {
             backgroundColor: colors.secondary,
-            borderColor: 'transparent',
+            borderColor: "transparent",
             opacity: pressed ? 0.8 : 1,
           },
         ]}
@@ -107,16 +111,16 @@ export function HomeHeader({
 
 const styles = StyleSheet.create({
   container: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
     paddingHorizontal: 20,
     paddingTop: 8,
     paddingBottom: 12,
   },
   leftGroup: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
     gap: 12,
   },
   iconButton: {
@@ -124,16 +128,16 @@ const styles = StyleSheet.create({
     height: 42,
     borderRadius: 21,
     borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
+    alignItems: "center",
+    justifyContent: "center",
   },
   brandRow: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
+    flexDirection: "row",
+    alignItems: "baseline",
     gap: 3,
   },
   brandName: {
-    fontFamily: 'font-bold',
+    fontFamily: "font-bold",
     fontSize: 22,
     letterSpacing: -0.5,
   },
@@ -144,7 +148,7 @@ const styles = StyleSheet.create({
     marginBottom: 2,
   },
   unreadDot: {
-    position: 'absolute',
+    position: "absolute",
     top: 8,
     right: 9,
     width: 9,

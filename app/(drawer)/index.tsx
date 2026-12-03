@@ -34,6 +34,7 @@ export default function HomeScreen() {
 
   const [message, setMessage] = useState("");
   const [isRecording, setIsRecording] = useState(false);
+  const [isSwipingInsight, setIsSwipingInsight] = useState(false);
 
   const handleSelectSuggestion = (suggestion: SuggestionItem) => {
     setIsRecording(false);
@@ -78,6 +79,7 @@ export default function HomeScreen() {
         <ScrollView
           style={styles.flex}
           contentContainerStyle={styles.scrollContent}
+          scrollEnabled={!isSwipingInsight}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
@@ -96,8 +98,11 @@ export default function HomeScreen() {
           {/* Compact Suggestion Chips */}
           <SuggestionCards onSelectSuggestion={handleSelectSuggestion} />
 
-          {/* Top Priority AI Insight */}
-          <AiInsightCard onPressInsight={handlePressInsight} />
+          {/* Swipeable AI Insights Stack */}
+          <AiInsightCard
+            onPressInsight={handlePressInsight}
+            onSwipeStateChange={setIsSwipingInsight}
+          />
 
           {/* Compact Today's Schedule */}
           <TodayScheduleSection onPressEvent={handlePressEvent} />
