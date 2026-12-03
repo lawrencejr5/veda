@@ -1,12 +1,12 @@
-import { ConvexProvider, ConvexReactClient } from 'convex/react';
-import { useFonts } from 'expo-font';
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
-import * as SplashScreen from 'expo-splash-screen';
-import { useEffect } from 'react';
-import 'react-native-reanimated';
+import { ConvexProvider, ConvexReactClient } from "convex/react";
+import { useFonts } from "expo-font";
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from "expo-router";
+import * as SplashScreen from "expo-splash-screen";
+import { useEffect } from "react";
+import "react-native-reanimated";
 
-import { useColorScheme } from '@/components/useColorScheme';
-import Colors from '@/constants/Colors';
+import { useColorScheme } from "@/components/useColorScheme";
+import Colors from "@/constants/Colors";
 
 const VedaLightTheme = {
   ...DefaultTheme,
@@ -41,11 +41,11 @@ const convex = new ConvexReactClient(process.env.EXPO_PUBLIC_CONVEX_URL!, {
 export {
   // Catch any errors thrown by the Layout component.
   ErrorBoundary,
-} from 'expo-router';
+} from "expo-router";
 
 export const unstable_settings = {
   // Ensure that reloading on `/modal` keeps a back button present.
-  anchor: '(tabs)',
+  anchor: "(tabs)",
 };
 
 // Prevent the splash screen from auto-hiding before asset loading is complete.
@@ -53,7 +53,11 @@ SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
   const [loaded, error] = useFonts({
-    SpaceMono: require('../assets/fonts/SpaceMono-Regular.ttf'),
+    'font-light': require('../assets/fonts/space_grotesk/SpaceGrotesk-Light.ttf'),
+    'font-regular': require('../assets/fonts/space_grotesk/SpaceGrotesk-Regular.ttf'),
+    'font-medium': require('../assets/fonts/space_grotesk/SpaceGrotesk-Medium.ttf'),
+    'font-semibold': require('../assets/fonts/space_grotesk/SpaceGrotesk-SemiBold.ttf'),
+    'font-bold': require('../assets/fonts/space_grotesk/SpaceGrotesk-Bold.ttf'),
   });
 
   // Expo Router uses Error Boundaries to catch errors in the navigation tree.
@@ -79,10 +83,12 @@ function RootLayoutNav() {
 
   return (
     <ConvexProvider client={convex}>
-      <ThemeProvider value={colorScheme === 'dark' ? VedaDarkTheme : VedaLightTheme}>
+      <ThemeProvider
+        value={colorScheme === "dark" ? VedaDarkTheme : VedaLightTheme}
+      >
         <Stack>
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-          <Stack.Screen name="modal" options={{ presentation: 'modal' }} />
+          <Stack.Screen name="modal" options={{ presentation: "modal" }} />
         </Stack>
       </ThemeProvider>
     </ConvexProvider>

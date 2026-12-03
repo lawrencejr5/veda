@@ -6,49 +6,49 @@
 
 export const Palette = {
   // Neutrals & Warm Creams (Light surfaces & text)
-  white: '#FFFFFF',
-  warmWhite: '#FCFBF8',
-  cream: '#F4F0E8',
-  creamMuted: '#EDE7DC',
-  sand: '#E8DFD1',
-  sandBorder: '#E2D9CB',
+  white: "#FFFFFF",
+  warmWhite: "#FCFBF8",
+  cream: "#F4F0E8",
+  creamMuted: "#EDE7DC",
+  sand: "#E8DFD1",
+  sandBorder: "#E2D9CB",
 
   // Warm Dark Neutrals (Dark surfaces, light-mode accents & dark text)
-  charcoal950: '#141311',
-  charcoal900: '#1E1D1B',
-  charcoal850: '#262421',
-  charcoal800: '#2F2C28',
-  charcoal700: '#3D3934',
+  charcoal950: "#141311",
+  charcoal900: "#1E1D1B",
+  charcoal850: "#262421",
+  charcoal800: "#2F2C28",
+  charcoal700: "#3D3934",
 
   // Warm Stone Grays (Secondary & muted text)
-  stone600: '#6F6A62',
-  stone500: '#8C867C',
-  stone400: '#A49E94',
-  stone300: '#B8B2A7',
-  stone200: '#D6D0C5',
+  stone600: "#6F6A62",
+  stone500: "#8C867C",
+  stone400: "#A49E94",
+  stone300: "#B8B2A7",
+  stone200: "#D6D0C5",
 
   // Terracotta (Primary brand)
-  terracotta300: '#E09675',
-  terracotta400: '#D37F59',
-  terracotta500: '#C6724D',
-  terracotta600: '#AD5D3B',
-  terracotta900: '#4A2719',
+  terracotta300: "#E09675",
+  terracotta400: "#D37F59",
+  terracotta500: "#C6724D",
+  terracotta600: "#AD5D3B",
+  terracotta900: "#4A2719",
 
   // Sage Green (Secondary brand)
-  sage300: '#9BB29E',
-  sage400: '#849B87',
-  sage600: '#5E7461',
-  sage900: '#243026',
+  sage300: "#9BB29E",
+  sage400: "#849B87",
+  sage600: "#5E7461",
+  sage900: "#243026",
 
   // Semantic Status (Harmonized with warm earthy tones)
-  successLight: '#5E8C6A',
-  successDark: '#7FB08B',
-  warningLight: '#D49442',
-  warningDark: '#E5AE63',
-  errorLight: '#C85545',
-  errorDark: '#E07363',
-  infoLight: '#5A8296',
-  infoDark: '#7BA5BA',
+  successLight: "#5E8C6A",
+  successDark: "#7FB08B",
+  warningLight: "#D49442",
+  warningDark: "#E5AE63",
+  errorLight: "#C85545",
+  errorDark: "#E07363",
+  infoLight: "#5A8296",
+  infoDark: "#7BA5BA",
 } as const;
 
 export type ThemeColors = {
@@ -125,8 +125,8 @@ const light: ThemeColors = {
   error: Palette.errorLight,
   info: Palette.infoLight,
 
-  overlay: 'rgba(30, 29, 27, 0.45)',
-  shadow: 'rgba(30, 29, 27, 0.08)',
+  overlay: "rgba(30, 29, 27, 0.45)",
+  shadow: "rgba(30, 29, 27, 0.08)",
 
   tint: Palette.terracotta500,
   tabIconDefault: Palette.stone400,
@@ -163,8 +163,8 @@ const dark: ThemeColors = {
   error: Palette.errorDark,
   info: Palette.infoDark,
 
-  overlay: 'rgba(0, 0, 0, 0.65)',
-  shadow: 'rgba(0, 0, 0, 0.35)',
+  overlay: "rgba(0, 0, 0, 0.65)",
+  shadow: "rgba(0, 0, 0, 0.35)",
 
   tint: Palette.terracotta300,
   tabIconDefault: Palette.stone500,
