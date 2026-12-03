@@ -9,7 +9,7 @@ import {
   Text,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-screens/experimental';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ChatInputBar } from '@/components/home/ChatInputBar';
 import { HomeHeader } from '@/components/home/HomeHeader';
@@ -39,7 +39,6 @@ export default function HomeScreen() {
   const handleSend = (text: string) => {
     setMessage('');
     Keyboard.dismiss();
-    // Placeholder until chat backend / screen is wired up
     Alert.alert('Message sent to Veda', text);
   };
 
@@ -54,8 +53,7 @@ export default function HomeScreen() {
 
   return (
     <SafeAreaView
-      edges={{ top: true, bottom: true }}
-      insetType="all"
+      edges={['top', 'bottom']}
       style={[styles.safeArea, { backgroundColor: colors.background }]}
     >
       <KeyboardAvoidingView
@@ -63,9 +61,6 @@ export default function HomeScreen() {
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       >
         <HomeHeader
-          onPressSidebar={() =>
-            Alert.alert('Sidebar', 'Sidebar navigation coming soon.')
-          }
           onPressNotifications={() =>
             Alert.alert('Notifications', 'You have no new notifications.')
           }
@@ -74,7 +69,6 @@ export default function HomeScreen() {
         <ScrollView
           style={styles.flex}
           contentContainerStyle={styles.scrollContent}
-          contentInsetAdjustmentBehavior="never"
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
@@ -97,10 +91,7 @@ export default function HomeScreen() {
 
         {/* Bottom Chat Input Box */}
         <View
-          style={[
-            styles.inputDock,
-            { backgroundColor: colors.background },
-          ]}
+          style={[styles.inputDock, { backgroundColor: colors.background }]}
         >
           <ChatInputBar
             value={message}

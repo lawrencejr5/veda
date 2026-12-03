@@ -1,21 +1,28 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { DrawerActions } from '@react-navigation/native';
 import * as Haptics from 'expo-haptics';
+import { useNavigation } from 'expo-router';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
 
 type HomeHeaderProps = {
+  title?: string;
+  showBrandDot?: boolean;
   onPressSidebar?: () => void;
   onPressNotifications?: () => void;
   hasUnreadNotifications?: boolean;
 };
 
 export function HomeHeader({
+  title = 'veda',
+  showBrandDot = true,
   onPressSidebar,
   onPressNotifications,
   hasUnreadNotifications = true,
 }: HomeHeaderProps) {
+  const navigation = useNavigation();
   const colorScheme = useColorScheme();
   const colors = Colors[colorScheme];
 
@@ -25,16 +32,22 @@ export function HomeHeader({
     }
   };
 
+  const handleOpenSidebar = () => {
+    triggerLightHaptic();
+    if (onPressSidebar) {
+      onPressSidebar();
+      return;
+    }
+    navigation.dispatch(DrawerActions.openDrawer());
+  };
+
   return (
     <View style={styles.container}>
       <View style={styles.leftGroup}>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Open sidebar"
-          onPress={() => {
-            triggerLightHaptic();
-            onPressSidebar?.();
-          }}
+          onPress={handleOpenSidebar}
           style={({ pressed }) => [
             styles.iconButton,
             {
@@ -48,8 +61,10 @@ export function HomeHeader({
         </Pressable>
 
         <View style={styles.brandRow}>
-          <Text style={[styles.brandName, { color: colors.text }]}>veda</Text>
-          <View style={[styles.brandDot, { backgroundColor: colors.primary }]} />
+          <Text style={[styles.brandName, { color: colors.text }]}>{title}</Text>
+          {showBrandDot && (
+            <View style={[styles.brandDot, { backgroundColor: colors.primary }]} />
+          )}
         </View>
       </View>
 

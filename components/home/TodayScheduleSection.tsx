@@ -67,7 +67,7 @@ export function TodayScheduleSection({
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="See all schedules"
-          onPress={() => handlePress(() => router.push('/(tabs)/schedules'))}
+          onPress={() => handlePress(() => router.push('/schedules'))}
           style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
         >
           <Text style={[styles.seeAllText, { color: colors.textSecondary }]}>
