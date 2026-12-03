@@ -18,7 +18,7 @@ const DEFAULT_SUGGESTIONS: SuggestionItem[] = [
   {
     id: 'plan-day',
     title: 'Plan your day',
-    subtitle: 'Prioritize tasks & time blocks',
+    subtitle: 'Time blocks & tasks',
     prompt: 'Help me plan my day around my schedule and top priorities.',
     icon: 'sunny-outline',
     tone: 'primary',
@@ -26,7 +26,7 @@ const DEFAULT_SUGGESTIONS: SuggestionItem[] = [
   {
     id: 'prep-meeting',
     title: 'Prep for a meeting',
-    subtitle: 'Key talking points & agenda',
+    subtitle: 'Agenda & key points',
     prompt: 'Help me prepare talking points for my 7:00 AM meeting with Nyesom Wike.',
     icon: 'people-outline',
     tone: 'secondary',
@@ -34,7 +34,7 @@ const DEFAULT_SUGGESTIONS: SuggestionItem[] = [
   {
     id: 'quick-note',
     title: 'Capture a thought',
-    subtitle: 'Turn rough ideas into notes',
+    subtitle: 'Ideas into action items',
     prompt: 'Help me organize a few quick ideas into clear action items.',
     icon: 'sparkles-outline',
     tone: 'neutral',
@@ -42,7 +42,7 @@ const DEFAULT_SUGGESTIONS: SuggestionItem[] = [
   {
     id: 'daily-recap',
     title: 'Review my week',
-    subtitle: 'Spot patterns & open loops',
+    subtitle: 'Spot open loops',
     prompt: 'Summarize what I should focus on to finish this week strong.',
     icon: 'analytics-outline',
     tone: 'primary',
@@ -85,6 +85,7 @@ export function SuggestionCards({
     <ScrollView
       horizontal
       showsHorizontalScrollIndicator={false}
+      style={styles.scrollView}
       contentContainerStyle={styles.scrollContent}
     >
       {suggestions.map((item) => {
@@ -110,19 +111,19 @@ export function SuggestionCards({
               },
             ]}
           >
-            <View style={styles.cardTopRow}>
+            <View style={styles.topRow}>
               <View style={[styles.iconBadge, { backgroundColor: badge.bg }]}>
-                <Ionicons name={item.icon} size={18} color={badge.fg} />
+                <Ionicons name={item.icon} size={16} color={badge.fg} />
               </View>
               <Ionicons
                 name="arrow-up-outline"
-                size={16}
+                size={14}
                 color={colors.textMuted}
                 style={styles.diagonalArrow}
               />
             </View>
 
-            <View style={styles.cardTextGroup}>
+            <View style={styles.textGroup}>
               <Text
                 style={[styles.cardTitle, { color: colors.text }]}
                 numberOfLines={1}
@@ -131,7 +132,7 @@ export function SuggestionCards({
               </Text>
               <Text
                 style={[styles.cardSubtitle, { color: colors.textSecondary }]}
-                numberOfLines={2}
+                numberOfLines={1}
               >
                 {item.subtitle}
               </Text>
@@ -144,50 +145,52 @@ export function SuggestionCards({
 }
 
 const styles = StyleSheet.create({
+  scrollView: {
+    flexGrow: 0,
+  },
   scrollContent: {
     paddingHorizontal: 20,
-    gap: 12,
+    gap: 10,
     paddingVertical: 4,
   },
   card: {
-    width: 168,
-    minHeight: 132,
-    borderRadius: 22,
+    width: 158,
+    minHeight: 96,
+    borderRadius: 20,
     borderWidth: 1,
-    padding: 15,
+    padding: 13,
     justifyContent: 'space-between',
-    shadowOffset: { width: 0, height: 4 },
+    shadowOffset: { width: 0, height: 3 },
     shadowOpacity: 1,
-    shadowRadius: 12,
+    shadowRadius: 8,
     elevation: 2,
   },
-  cardTopRow: {
+  topRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
   },
   iconBadge: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
   },
   diagonalArrow: {
     transform: [{ rotate: '45deg' }],
   },
-  cardTextGroup: {
-    marginTop: 14,
-    gap: 4,
+  textGroup: {
+    marginTop: 10,
+    gap: 2,
   },
   cardTitle: {
     fontFamily: 'font-semibold',
-    fontSize: 15,
+    fontSize: 14.5,
     letterSpacing: -0.2,
   },
   cardSubtitle: {
     fontFamily: 'font-regular',
-    fontSize: 12.5,
-    lineHeight: 17,
+    fontSize: 12,
   },
 });

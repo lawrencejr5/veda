@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState } from "react";
 import {
   Alert,
   Keyboard,
@@ -8,27 +8,31 @@ import {
   StyleSheet,
   Text,
   View,
-} from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+} from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 
-import { ChatInputBar } from '@/components/home/ChatInputBar';
-import { HomeHeader } from '@/components/home/HomeHeader';
+import {
+  AiInsightCard,
+  type AiInsightItem,
+} from "@/components/home/AiInsightCard";
+import { ChatInputBar } from "@/components/home/ChatInputBar";
+import { HomeHeader } from "@/components/home/HomeHeader";
 import {
   SuggestionCards,
   type SuggestionItem,
-} from '@/components/home/SuggestionCards';
+} from "@/components/home/SuggestionCards";
 import {
   TodayScheduleSection,
   type ScheduleEvent,
-} from '@/components/home/TodayScheduleSection';
-import { useColorScheme } from '@/components/useColorScheme';
-import Colors from '@/constants/Colors';
+} from "@/components/home/TodayScheduleSection";
+import { useColorScheme } from "@/components/useColorScheme";
+import Colors from "@/constants/Colors";
 
 export default function HomeScreen() {
   const colorScheme = useColorScheme();
   const colors = Colors[colorScheme];
 
-  const [message, setMessage] = useState('');
+  const [message, setMessage] = useState("");
   const [isRecording, setIsRecording] = useState(false);
 
   const handleSelectSuggestion = (suggestion: SuggestionItem) => {
@@ -36,10 +40,15 @@ export default function HomeScreen() {
     setMessage(suggestion.prompt);
   };
 
+  const handlePressInsight = (insight: AiInsightItem) => {
+    setIsRecording(false);
+    setMessage(insight.prompt);
+  };
+
   const handleSend = (text: string) => {
-    setMessage('');
+    setMessage("");
     Keyboard.dismiss();
-    Alert.alert('Message sent to Veda', text);
+    Alert.alert("Message sent to Veda", text);
   };
 
   const handlePressVoice = () => {
@@ -53,16 +62,16 @@ export default function HomeScreen() {
 
   return (
     <SafeAreaView
-      edges={['top', 'bottom']}
+      edges={["top", "bottom"]}
       style={[styles.safeArea, { backgroundColor: colors.background }]}
     >
       <KeyboardAvoidingView
         style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
       >
         <HomeHeader
           onPressNotifications={() =>
-            Alert.alert('Notifications', 'You have no new notifications.')
+            Alert.alert("Notifications", "You have no new notifications.")
           }
         />
 
@@ -72,9 +81,11 @@ export default function HomeScreen() {
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          {/* Big Editorial Greeting */}
+          {/* Editorial Greeting */}
           <View style={styles.greetingSection}>
-            <Text style={[styles.greetingName, { color: colors.textSecondary }]}>
+            <Text
+              style={[styles.greetingName, { color: colors.textSecondary }]}
+            >
               Hey Lawrencejr,
             </Text>
             <Text style={[styles.greetingHeadline, { color: colors.text }]}>
@@ -82,10 +93,13 @@ export default function HomeScreen() {
             </Text>
           </View>
 
-          {/* Suggestion Cards */}
+          {/* Compact Suggestion Chips */}
           <SuggestionCards onSelectSuggestion={handleSelectSuggestion} />
 
-          {/* Today's Schedule */}
+          {/* Top Priority AI Insight */}
+          <AiInsightCard onPressInsight={handlePressInsight} />
+
+          {/* Compact Today's Schedule */}
           <TodayScheduleSection onPressEvent={handlePressEvent} />
         </ScrollView>
 
@@ -119,28 +133,30 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   scrollContent: {
-    paddingTop: 12,
-    paddingBottom: 20,
-    gap: 24,
+    flexGrow: 1,
+    justifyContent: "space-between",
+    paddingTop: 8,
+    paddingBottom: 14,
+    gap: 16,
   },
   greetingSection: {
     paddingHorizontal: 20,
-    gap: 4,
+    gap: 2,
   },
   greetingName: {
-    fontFamily: 'font-medium',
-    fontSize: 22,
-    letterSpacing: -0.4,
+    fontFamily: "font-medium",
+    fontSize: 18,
+    letterSpacing: -0.3,
   },
   greetingHeadline: {
-    fontFamily: 'font-bold',
+    fontFamily: "font-bold",
     fontSize: 32,
     lineHeight: 38,
     letterSpacing: -0.8,
   },
   inputDock: {
     paddingHorizontal: 16,
-    paddingTop: 10,
-    paddingBottom: 10,
+    paddingTop: 6,
+    paddingBottom: 8,
   },
 });

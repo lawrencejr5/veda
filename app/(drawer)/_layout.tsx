@@ -13,10 +13,12 @@ export default function DrawerLayout() {
       drawerContent={(props) => <VedaDrawerContent {...props} />}
       screenOptions={{
         headerShown: false,
-        drawerType: 'front',
+        drawerType: 'slide',
         drawerStyle: {
           backgroundColor: colors.background,
           width: 300,
+          borderRightWidth: 1,
+          borderRightColor: colors.border,
         },
         overlayColor: colors.overlay,
         swipeEdgeWidth: 48,

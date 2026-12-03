@@ -49,7 +49,9 @@ export function TodayScheduleSection({
   const colors = Colors[colorScheme];
 
   const featuredEvent = events.find((e) => e.isNext) ?? events[0];
-  const upcomingEvents = events.filter((e) => e.id !== featuredEvent?.id);
+  const upcomingEvents = events
+    .filter((e) => e.id !== featuredEvent?.id)
+    .slice(0, 2);
 
   const handlePress = (callback?: () => void) => {
     if (Platform.OS !== 'web') {
@@ -76,7 +78,7 @@ export function TodayScheduleSection({
         </Pressable>
       </View>
 
-      {/* Signature warm terracotta container card inspired by the Veda palette */}
+      {/* Warm terracotta container card */}
       <View
         style={[
           styles.terracottaContainer,
@@ -106,7 +108,7 @@ export function TodayScheduleSection({
                   style={[styles.liveDot, { backgroundColor: colors.primary }]}
                 />
                 <Text style={[styles.timePillText, { color: colors.text }]}>
-                  {featuredEvent.time}
+                  {featuredEvent.time} · {featuredEvent.locationOrTag}
                 </Text>
               </View>
 
@@ -118,19 +120,17 @@ export function TodayScheduleSection({
               >
                 <Ionicons
                   name="chevron-forward"
-                  size={15}
+                  size={14}
                   color={colors.onPrimary}
                 />
               </View>
             </View>
 
-            <Text style={[styles.featuredSummary, { color: colors.text }]}>
-              {featuredEvent.summary}
-            </Text>
             <Text
-              style={[styles.featuredMeta, { color: colors.textSecondary }]}
+              style={[styles.featuredSummary, { color: colors.text }]}
+              numberOfLines={2}
             >
-              {featuredEvent.locationOrTag}
+              {featuredEvent.summary}
             </Text>
           </Pressable>
         )}
@@ -141,7 +141,7 @@ export function TodayScheduleSection({
             accessibilityRole="button"
             onPress={() => handlePress(() => onPressEvent?.(event))}
             style={({ pressed }) => [
-              styles.itemPillCard,
+              styles.laterStrip,
               {
                 backgroundColor: colors.surface,
                 opacity: pressed ? 0.9 : 1,
@@ -154,40 +154,27 @@ export function TodayScheduleSection({
                 { backgroundColor: colors.surfaceMuted },
               ]}
             >
-              <Ionicons
-                name="time-outline"
-                size={18}
-                color={colors.primary}
-              />
+              <Ionicons name="time-outline" size={15} color={colors.primary} />
             </View>
-
-            <View style={styles.itemContent}>
+            <View style={styles.laterContent}>
               <Text
-                style={[styles.itemTitle, { color: colors.text }]}
+                style={[styles.laterTitle, { color: colors.text }]}
                 numberOfLines={1}
               >
                 {event.summary}
               </Text>
               <Text
-                style={[styles.itemMeta, { color: colors.textSecondary }]}
+                style={[styles.laterMeta, { color: colors.textSecondary }]}
                 numberOfLines={1}
               >
                 {event.time} · {event.locationOrTag}
               </Text>
             </View>
-
-            <View
-              style={[
-                styles.smallChevron,
-                { backgroundColor: colors.surfaceMuted },
-              ]}
-            >
-              <Ionicons
-                name="chevron-forward"
-                size={14}
-                color={colors.textSecondary}
-              />
-            </View>
+            <Ionicons
+              name="chevron-forward"
+              size={14}
+              color={colors.textMuted}
+            />
           </Pressable>
         ))}
       </View>
@@ -198,7 +185,7 @@ export function TodayScheduleSection({
 const styles = StyleSheet.create({
   section: {
     paddingHorizontal: 20,
-    gap: 12,
+    gap: 8,
   },
   headerRow: {
     flexDirection: 'row',
@@ -207,7 +194,7 @@ const styles = StyleSheet.create({
   },
   sectionTitle: {
     fontFamily: 'font-semibold',
-    fontSize: 17,
+    fontSize: 16,
     letterSpacing: -0.2,
   },
   seeAllText: {
@@ -215,14 +202,15 @@ const styles = StyleSheet.create({
     fontSize: 13.5,
   },
   terracottaContainer: {
-    borderRadius: 26,
-    padding: 12,
-    gap: 10,
+    borderRadius: 24,
+    padding: 10,
+    gap: 8,
   },
   featuredCard: {
-    borderRadius: 20,
-    padding: 16,
-    gap: 8,
+    borderRadius: 18,
+    paddingHorizontal: 14,
+    paddingVertical: 13,
+    gap: 7,
   },
   featuredTopRow: {
     flexDirection: 'row',
@@ -233,69 +221,57 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
     borderRadius: 999,
   },
   liveDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 3.5,
+    width: 6,
+    height: 6,
+    borderRadius: 3,
   },
   timePillText: {
-    fontFamily: 'font-semibold',
-    fontSize: 12.5,
+    fontFamily: 'font-medium',
+    fontSize: 11.5,
   },
   chevronCircle: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  featuredSummary: {
-    fontFamily: 'font-semibold',
-    fontSize: 16.5,
-    lineHeight: 23,
-    letterSpacing: -0.2,
-    marginTop: 2,
-  },
-  featuredMeta: {
-    fontFamily: 'font-regular',
-    fontSize: 13,
-  },
-  itemPillCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderRadius: 20,
-    paddingVertical: 12,
-    paddingHorizontal: 14,
-    gap: 12,
-  },
-  itemIconCircle: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  itemContent: {
-    flex: 1,
-    gap: 2,
-  },
-  itemTitle: {
-    fontFamily: 'font-medium',
-    fontSize: 14.5,
-  },
-  itemMeta: {
-    fontFamily: 'font-regular',
-    fontSize: 12.5,
-  },
-  smallChevron: {
     width: 26,
     height: 26,
     borderRadius: 13,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  featuredSummary: {
+    fontFamily: 'font-semibold',
+    fontSize: 15.5,
+    lineHeight: 21,
+    letterSpacing: -0.2,
+  },
+  laterStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    borderRadius: 16,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  itemIconCircle: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  laterContent: {
+    flex: 1,
+    gap: 1,
+  },
+  laterTitle: {
+    fontFamily: 'font-medium',
+    fontSize: 13.5,
+  },
+  laterMeta: {
+    fontFamily: 'font-regular',
+    fontSize: 11.5,
   },
 });
