@@ -1,51 +1,40 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
-import * as Haptics from 'expo-haptics';
-import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import Ionicons from "@expo/vector-icons/Ionicons";
+import * as Haptics from "expo-haptics";
+import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 
-import { useColorScheme } from '@/components/useColorScheme';
-import Colors from '@/constants/Colors';
+import { useColorScheme } from "@/components/useColorScheme";
+import Colors from "@/constants/Colors";
 
 export type SuggestionItem = {
   id: string;
   title: string;
-  subtitle: string;
   prompt: string;
   icon: keyof typeof Ionicons.glyphMap;
-  tone: 'primary' | 'secondary' | 'neutral';
+  tone: "primary" | "secondary" | "neutral";
 };
 
 const DEFAULT_SUGGESTIONS: SuggestionItem[] = [
   {
-    id: 'plan-day',
-    title: 'Plan your day',
-    subtitle: 'Time blocks & tasks',
-    prompt: 'Help me plan my day around my schedule and top priorities.',
-    icon: 'sunny-outline',
-    tone: 'primary',
+    id: "plan-day",
+    title: "Plan your day",
+    prompt: "Help me plan my day around my schedule and top priorities.",
+    icon: "sunny-outline",
+    tone: "primary",
   },
   {
-    id: 'prep-meeting',
-    title: 'Prep for a meeting',
-    subtitle: 'Agenda & key points',
-    prompt: 'Help me prepare talking points for my 7:00 AM meeting with Nyesom Wike.',
-    icon: 'people-outline',
-    tone: 'secondary',
+    id: "prep-meeting",
+    title: "Prep for a meeting",
+    prompt:
+      "Help me prepare talking points for my 7:00 AM meeting with Nyesom Wike.",
+    icon: "people-outline",
+    tone: "secondary",
   },
   {
-    id: 'quick-note',
-    title: 'Capture a thought',
-    subtitle: 'Ideas into action items',
-    prompt: 'Help me organize a few quick ideas into clear action items.',
-    icon: 'sparkles-outline',
-    tone: 'neutral',
-  },
-  {
-    id: 'daily-recap',
-    title: 'Review my week',
-    subtitle: 'Spot open loops',
-    prompt: 'Summarize what I should focus on to finish this week strong.',
-    icon: 'analytics-outline',
-    tone: 'primary',
+    id: "quick-note",
+    title: "Capture a thought",
+    prompt: "Help me organize a few quick ideas into clear action items.",
+    icon: "sparkles-outline",
+    tone: "neutral",
   },
 ];
 
@@ -61,14 +50,14 @@ export function SuggestionCards({
   const colorScheme = useColorScheme();
   const colors = Colors[colorScheme];
 
-  const getBadgeColors = (tone: SuggestionItem['tone']) => {
+  const getBadgeColors = (tone: SuggestionItem["tone"]) => {
     switch (tone) {
-      case 'primary':
+      case "primary":
         return {
           bg: colors.primary,
           fg: colors.onPrimary,
         };
-      case 'secondary':
+      case "secondary":
         return {
           bg: colors.secondary,
           fg: colors.onSecondary,
@@ -82,12 +71,7 @@ export function SuggestionCards({
   };
 
   return (
-    <ScrollView
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      style={styles.scrollView}
-      contentContainerStyle={styles.scrollContent}
-    >
+    <View style={styles.pillGrid}>
       {suggestions.map((item) => {
         const badge = getBadgeColors(item.tone);
         return (
@@ -96,101 +80,66 @@ export function SuggestionCards({
             accessibilityRole="button"
             accessibilityLabel={item.title}
             onPress={() => {
-              if (Platform.OS !== 'web') {
+              if (Platform.OS !== "web") {
                 Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
               }
               onSelectSuggestion(item);
             }}
             style={({ pressed }) => [
-              styles.card,
+              styles.pill,
               {
                 backgroundColor: colors.surface,
                 borderColor: colors.border,
                 shadowColor: colors.shadow,
-                transform: [{ scale: pressed ? 0.97 : 1 }],
+                transform: [{ scale: pressed ? 0.96 : 1 }],
               },
             ]}
           >
-            <View style={styles.topRow}>
-              <View style={[styles.iconBadge, { backgroundColor: badge.bg }]}>
-                <Ionicons name={item.icon} size={16} color={badge.fg} />
-              </View>
-              <Ionicons
-                name="arrow-up-outline"
-                size={14}
-                color={colors.textMuted}
-                style={styles.diagonalArrow}
-              />
+            <View style={[styles.iconBadge, { backgroundColor: badge.bg }]}>
+              <Ionicons name={item.icon} size={13} color={badge.fg} />
             </View>
-
-            <View style={styles.textGroup}>
-              <Text
-                style={[styles.cardTitle, { color: colors.text }]}
-                numberOfLines={1}
-              >
-                {item.title}
-              </Text>
-              <Text
-                style={[styles.cardSubtitle, { color: colors.textSecondary }]}
-                numberOfLines={1}
-              >
-                {item.subtitle}
-              </Text>
-            </View>
+            <Text style={[styles.pillTitle, { color: colors.text }]}>
+              {item.title}
+            </Text>
           </Pressable>
         );
       })}
-    </ScrollView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  scrollView: {
-    flexGrow: 0,
-  },
-  scrollContent: {
+  pillGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "center",
     paddingHorizontal: 20,
-    gap: 10,
-    paddingVertical: 4,
+    gap: 8,
   },
-  card: {
-    width: 158,
-    minHeight: 96,
-    borderRadius: 20,
+  pill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 7,
+    paddingLeft: 7,
+    paddingRight: 13,
+    paddingVertical: 7,
+    borderRadius: 999,
     borderWidth: 1,
-    padding: 13,
-    justifyContent: 'space-between',
-    shadowOffset: { width: 0, height: 3 },
+    shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 1,
-    shadowRadius: 8,
-    elevation: 2,
-  },
-  topRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    shadowRadius: 6,
+    elevation: 1,
   },
   iconBadge: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    alignItems: "center",
+    justifyContent: "center",
   },
-  diagonalArrow: {
-    transform: [{ rotate: '45deg' }],
-  },
-  textGroup: {
-    marginTop: 10,
-    gap: 2,
-  },
-  cardTitle: {
-    fontFamily: 'font-semibold',
-    fontSize: 14.5,
-    letterSpacing: -0.2,
-  },
-  cardSubtitle: {
-    fontFamily: 'font-regular',
-    fontSize: 12,
+  pillTitle: {
+    fontFamily: "font-medium",
+    fontSize: 13,
+    letterSpacing: -0.1,
   },
 });

@@ -4,27 +4,22 @@ import {
   Keyboard,
   KeyboardAvoidingView,
   Platform,
-  ScrollView,
   StyleSheet,
-  Text,
   View,
 } from "react-native";
+import { useSharedValue, withSpring } from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-import {
-  AiInsightCard,
-  type AiInsightItem,
-} from "@/components/home/AiInsightCard";
+import { type AiInsightItem } from "@/components/home/AiInsightCard";
 import { ChatInputBar } from "@/components/home/ChatInputBar";
 import { HomeHeader } from "@/components/home/HomeHeader";
 import {
-  SuggestionCards,
-  type SuggestionItem,
-} from "@/components/home/SuggestionCards";
-import {
-  TodayScheduleSection,
-  type ScheduleEvent,
-} from "@/components/home/TodayScheduleSection";
+  HomePeekTray,
+  PEEK_TRAY_HEIGHT,
+} from "@/components/home/HomePeekTray";
+import { type SuggestionItem } from "@/components/home/SuggestionCards";
+import { type ScheduleEvent } from "@/components/home/TodayScheduleSection";
+import { VedaHeroCenter } from "@/components/home/VedaHeroCenter";
 import { useColorScheme } from "@/components/useColorScheme";
 import Colors from "@/constants/Colors";
 
@@ -34,7 +29,17 @@ export default function HomeScreen() {
 
   const [message, setMessage] = useState("");
   const [isRecording, setIsRecording] = useState(false);
-  const [isSwipingInsight, setIsSwipingInsight] = useState(false);
+  const [isTrayExpanded, setIsTrayExpanded] = useState(false);
+  const [stageHeight, setStageHeight] = useState(520);
+
+  const expandProgress = useSharedValue(0);
+
+  const collapseTray = () => {
+    setIsTrayExpanded(false);
+    expandProgress.set(
+      withSpring(0, { damping: 22, stiffness: 220, mass: 0.9 })
+    );
+  };
 
   const handleSelectSuggestion = (suggestion: SuggestionItem) => {
     setIsRecording(false);
@@ -44,6 +49,13 @@ export default function HomeScreen() {
   const handlePressInsight = (insight: AiInsightItem) => {
     setIsRecording(false);
     setMessage(insight.prompt);
+    collapseTray();
+  };
+
+  const handlePressEvent = (event: ScheduleEvent) => {
+    setIsRecording(false);
+    setMessage(`Tell me more about my ${event.time} event: "${event.summary}"`);
+    collapseTray();
   };
 
   const handleSend = (text: string) => {
@@ -54,11 +66,6 @@ export default function HomeScreen() {
 
   const handlePressVoice = () => {
     setIsRecording((prev) => !prev);
-  };
-
-  const handlePressEvent = (event: ScheduleEvent) => {
-    setIsRecording(false);
-    setMessage(`Tell me more about my ${event.time} event: "${event.summary}"`);
   };
 
   return (
@@ -76,37 +83,31 @@ export default function HomeScreen() {
           }
         />
 
-        <ScrollView
-          style={styles.flex}
-          contentContainerStyle={styles.scrollContent}
-          scrollEnabled={!isSwipingInsight}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
+        {/* Center Minimal Hero + Expandable Peek Tray */}
+        <View
+          style={styles.stage}
+          onLayout={(event) => {
+            const h = event.nativeEvent.layout.height;
+            if (h > 0) setStageHeight(h);
+          }}
         >
-          {/* Editorial Greeting */}
-          <View style={styles.greetingSection}>
-            <Text
-              style={[styles.greetingName, { color: colors.textSecondary }]}
-            >
-              Hey Lawrencejr,
-            </Text>
-            <Text style={[styles.greetingHeadline, { color: colors.text }]}>
-              What can I help you with today?
-            </Text>
+          <View style={styles.heroSlot}>
+            <VedaHeroCenter
+              expandProgress={expandProgress}
+              isTrayExpanded={isTrayExpanded}
+              onSelectSuggestion={handleSelectSuggestion}
+            />
           </View>
 
-          {/* Compact Suggestion Chips */}
-          <SuggestionCards onSelectSuggestion={handleSelectSuggestion} />
-
-          {/* Swipeable AI Insights Stack */}
-          <AiInsightCard
+          <HomePeekTray
+            containerHeight={stageHeight}
+            isExpanded={isTrayExpanded}
+            expandProgress={expandProgress}
+            onToggleExpand={setIsTrayExpanded}
             onPressInsight={handlePressInsight}
-            onSwipeStateChange={setIsSwipingInsight}
+            onPressEvent={handlePressEvent}
           />
-
-          {/* Compact Today's Schedule */}
-          <TodayScheduleSection onPressEvent={handlePressEvent} />
-        </ScrollView>
+        </View>
 
         {/* Bottom Chat Input Box */}
         <View
@@ -137,31 +138,17 @@ const styles = StyleSheet.create({
   flex: {
     flex: 1,
   },
-  scrollContent: {
-    flexGrow: 1,
-    justifyContent: "space-between",
-    paddingTop: 8,
-    paddingBottom: 14,
-    gap: 16,
+  stage: {
+    flex: 1,
+    position: "relative",
   },
-  greetingSection: {
-    paddingHorizontal: 20,
-    gap: 2,
-  },
-  greetingName: {
-    fontFamily: "font-medium",
-    fontSize: 18,
-    letterSpacing: -0.3,
-  },
-  greetingHeadline: {
-    fontFamily: "font-bold",
-    fontSize: 32,
-    lineHeight: 38,
-    letterSpacing: -0.8,
+  heroSlot: {
+    flex: 1,
+    paddingBottom: PEEK_TRAY_HEIGHT + 8,
   },
   inputDock: {
     paddingHorizontal: 16,
-    paddingTop: 6,
+    paddingTop: 10,
     paddingBottom: 8,
   },
 });
