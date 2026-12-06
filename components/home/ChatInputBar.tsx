@@ -10,6 +10,8 @@ type ChatInputBarProps = {
   onChangeText: (text: string) => void;
   onSend: (message: string) => void;
   onPressVoice: () => void;
+  onFocus?: () => void;
+  onBlur?: () => void;
   isRecording?: boolean;
 };
 
@@ -18,6 +20,8 @@ export function ChatInputBar({
   onChangeText,
   onSend,
   onPressVoice,
+  onFocus,
+  onBlur,
   isRecording = false,
 }: ChatInputBarProps) {
   const colorScheme = useColorScheme();
@@ -55,6 +59,8 @@ export function ChatInputBar({
       <TextInput
         value={value}
         onChangeText={onChangeText}
+        onFocus={onFocus}
+        onBlur={onBlur}
         placeholder={isRecording ? 'Listening...' : 'Ask Veda anything...'}
         placeholderTextColor={isRecording ? colors.primary : colors.textMuted}
         multiline
