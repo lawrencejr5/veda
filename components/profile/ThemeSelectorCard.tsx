@@ -1,16 +1,16 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
-import * as Haptics from 'expo-haptics';
-import { useSyncExternalStore } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import Ionicons from "@expo/vector-icons/Ionicons";
+import * as Haptics from "expo-haptics";
+import { useSyncExternalStore } from "react";
+import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 
-import { useColorScheme } from '@/components/useColorScheme';
-import Colors from '@/constants/Colors';
+import { useColorScheme } from "@/components/useColorScheme";
+import Colors from "@/constants/Colors";
 import {
   getThemePreference,
   setThemePreference,
   subscribeThemePreference,
   type ThemePreference,
-} from '@/constants/themePreference';
+} from "@/constants/themePreference";
 
 const THEME_OPTIONS: {
   id: ThemePreference;
@@ -19,22 +19,22 @@ const THEME_OPTIONS: {
   icon: keyof typeof Ionicons.glyphMap;
 }[] = [
   {
-    id: 'system',
-    label: 'Device',
-    description: 'Match system',
-    icon: 'phone-portrait-outline',
+    id: "system",
+    label: "Device",
+    description: "Match system",
+    icon: "phone-portrait-outline",
   },
   {
-    id: 'light',
-    label: 'Light',
-    description: 'Warm cream',
-    icon: 'sunny-outline',
+    id: "light",
+    label: "Light",
+    description: "Warm cream",
+    icon: "sunny-outline",
   },
   {
-    id: 'dark',
-    label: 'Dark',
-    description: 'Charcoal',
-    icon: 'moon-outline',
+    id: "dark",
+    label: "Dark",
+    description: "Charcoal",
+    icon: "moon-outline",
   },
 ];
 
@@ -45,19 +45,19 @@ export function ThemeSelectorCard() {
   const preference = useSyncExternalStore(
     subscribeThemePreference,
     getThemePreference,
-    getThemePreference
+    getThemePreference,
   );
 
   const handleSelect = (next: ThemePreference) => {
-    if (Platform.OS !== 'web') {
+    if (Platform.OS !== "web") {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     }
     void setThemePreference(next);
   };
 
   const statusCopy =
-    preference === 'system'
-      ? `Following your device setting (currently ${colorScheme})`
+    preference === "system"
+      ? `Following your device setting`
       : `Locked to ${preference} theme`;
 
   return (
@@ -121,7 +121,7 @@ export function ThemeSelectorCard() {
                 style={({ pressed }) => [
                   styles.segmentOption,
                   {
-                    backgroundColor: isActive ? colors.primary : 'transparent',
+                    backgroundColor: isActive ? colors.primary : "transparent",
                     opacity: pressed ? 0.82 : 1,
                   },
                 ]}
@@ -136,7 +136,7 @@ export function ThemeSelectorCard() {
                     styles.optionLabel,
                     {
                       color: isActive ? colors.onPrimary : colors.text,
-                      fontFamily: isActive ? 'font-semibold' : 'font-medium',
+                      fontFamily: isActive ? "font-semibold" : "font-medium",
                     },
                   ]}
                 >
@@ -157,10 +157,10 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   sectionLabel: {
-    fontFamily: 'font-semibold',
+    fontFamily: "font-semibold",
     fontSize: 12.5,
     letterSpacing: 0.4,
-    textTransform: 'uppercase',
+    textTransform: "uppercase",
     paddingHorizontal: 6,
   },
   card: {
@@ -174,33 +174,33 @@ const styles = StyleSheet.create({
     elevation: 2,
   },
   headerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
   },
   titleGroup: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
     gap: 11,
   },
   iconBadge: {
     width: 36,
     height: 36,
     borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
+    alignItems: "center",
+    justifyContent: "center",
   },
   cardTitle: {
-    fontFamily: 'font-semibold',
+    fontFamily: "font-semibold",
     fontSize: 15.5,
   },
   cardSubtitle: {
-    fontFamily: 'font-regular',
+    fontFamily: "font-regular",
     fontSize: 12.5,
     marginTop: 1,
   },
   segmentedTrack: {
-    flexDirection: 'row',
+    flexDirection: "row",
     borderRadius: 16,
     borderWidth: 1,
     padding: 4,
@@ -208,9 +208,9 @@ const styles = StyleSheet.create({
   },
   segmentOption: {
     flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
     gap: 6,
     paddingVertical: 10,
     borderRadius: 12,

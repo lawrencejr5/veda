@@ -58,6 +58,12 @@ const NAV_ITEMS: {
     activeIcon: 'calendar',
   },
   {
+    routeName: 'goals',
+    label: 'Goals',
+    icon: 'flag-outline',
+    activeIcon: 'flag',
+  },
+  {
     routeName: 'insights',
     label: 'Insights',
     icon: 'bar-chart-outline',
