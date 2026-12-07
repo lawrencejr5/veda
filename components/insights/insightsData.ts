@@ -6,7 +6,10 @@ export type InsightPlatform =
   | 'linkedin'
   | 'instagram'
   | 'whatsapp'
-  | 'calendar';
+  | 'calendar'
+  | 'outlook'
+  | 'slack'
+  | 'youtube';
 
 export type InsightCategory = 'Email' | 'Socials' | 'Calendar';
 
@@ -16,6 +19,7 @@ export type ConnectedAccount = {
   id: InsightPlatform;
   name: string;
   handle: string;
+  tagline: string;
   icon: keyof typeof Ionicons.glyphMap;
   connected: boolean;
 };
@@ -60,6 +64,12 @@ export function getPlatformIcon(
       return 'logo-whatsapp';
     case 'calendar':
       return 'calendar-outline';
+    case 'outlook':
+      return 'mail-open-outline';
+    case 'slack':
+      return 'logo-slack';
+    case 'youtube':
+      return 'logo-youtube';
   }
 }
 
@@ -69,13 +79,23 @@ export function createInitialAccounts(): ConnectedAccount[] {
       id: 'gmail',
       name: 'Gmail',
       handle: 'lawrencejr@gmail.com',
+      tagline: 'Emails, deadlines and receipts',
       icon: 'mail-outline',
+      connected: true,
+    },
+    {
+      id: 'calendar',
+      name: 'Google Calendar',
+      handle: 'lawrencejr@gmail.com',
+      tagline: 'Meetings and conflicts',
+      icon: 'calendar-outline',
       connected: true,
     },
     {
       id: 'x',
       name: 'X',
       handle: '@lawrencejr',
+      tagline: 'Mentions, replies and reach',
       icon: 'logo-twitter',
       connected: true,
     },
@@ -83,6 +103,7 @@ export function createInitialAccounts(): ConnectedAccount[] {
       id: 'linkedin',
       name: 'LinkedIn',
       handle: 'Lawrence Jr.',
+      tagline: 'Messages and connection requests',
       icon: 'logo-linkedin',
       connected: true,
     },
@@ -90,21 +111,40 @@ export function createInitialAccounts(): ConnectedAccount[] {
       id: 'whatsapp',
       name: 'WhatsApp',
       handle: 'Synced',
+      tagline: 'Group chats and unread threads',
       icon: 'logo-whatsapp',
-      connected: true,
-    },
-    {
-      id: 'calendar',
-      name: 'Calendar',
-      handle: 'Google Calendar',
-      icon: 'calendar-outline',
       connected: true,
     },
     {
       id: 'instagram',
       name: 'Instagram',
-      handle: 'Connect',
+      handle: '',
+      tagline: 'DMs and collab requests',
       icon: 'logo-instagram',
+      connected: false,
+    },
+    {
+      id: 'outlook',
+      name: 'Outlook',
+      handle: '',
+      tagline: 'Work email and invites',
+      icon: 'mail-open-outline',
+      connected: false,
+    },
+    {
+      id: 'slack',
+      name: 'Slack',
+      handle: '',
+      tagline: 'Team channels and mentions',
+      icon: 'logo-slack',
+      connected: false,
+    },
+    {
+      id: 'youtube',
+      name: 'YouTube',
+      handle: '',
+      tagline: 'Comments and channel activity',
+      icon: 'logo-youtube',
       connected: false,
     },
   ];

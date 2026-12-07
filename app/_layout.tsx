@@ -104,6 +104,10 @@ function RootLayoutNav() {
           <StatusBar style={colorScheme === "dark" ? "light" : "dark"} />
           <Stack>
             <Stack.Screen name="(drawer)" options={{ headerShown: false }} />
+            <Stack.Screen
+              name="connected-apps"
+              options={{ headerShown: false }}
+            />
             <Stack.Screen name="modal" options={{ presentation: "modal" }} />
           </Stack>
         </ThemeProvider>

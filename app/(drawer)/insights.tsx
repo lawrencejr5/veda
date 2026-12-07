@@ -17,13 +17,11 @@ import {
 } from 'react-native-safe-area-context';
 
 import { HomeHeader } from '@/components/home/HomeHeader';
-import { ConnectedAccountsStrip } from '@/components/insights/ConnectedAccountsStrip';
+import { useAccounts } from '@/components/insights/accountsStore';
+import { ConnectedAccountsStack } from '@/components/insights/ConnectedAccountsStack';
 import { InsightDetailModal } from '@/components/insights/InsightDetailModal';
 import { InsightFeedCard } from '@/components/insights/InsightFeedCard';
-import { InsightsDigestBanner } from '@/components/insights/InsightsDigestBanner';
 import {
-  type ConnectedAccount,
-  createInitialAccounts,
   createInitialInsights,
   INSIGHT_FILTERS,
   type InsightEntry,
@@ -37,9 +35,7 @@ export default function InsightsScreen() {
   const colors = Colors[colorScheme];
   const insets = useSafeAreaInsets();
 
-  const [accounts, setAccounts] = useState<ConnectedAccount[]>(() =>
-    createInitialAccounts()
-  );
+  const accounts = useAccounts();
   const [insights, setInsights] = useState<InsightEntry[]>(() =>
     createInitialInsights()
   );
@@ -48,15 +44,12 @@ export default function InsightsScreen() {
     null
   );
 
-  const connectedPlatformIds = useMemo(
-    () => new Set(accounts.filter((a) => a.connected).map((a) => a.id)),
-    [accounts]
-  );
-
-  const activeInsights = useMemo(
-    () => insights.filter((item) => connectedPlatformIds.has(item.platform)),
-    [insights, connectedPlatformIds]
-  );
+  const activeInsights = useMemo(() => {
+    const connectedIds = new Set(
+      accounts.filter((a) => a.connected).map((a) => a.id)
+    );
+    return insights.filter((item) => connectedIds.has(item.platform));
+  }, [insights, accounts]);
 
   const filteredInsights = useMemo(() => {
     return activeInsights.filter((item) => {
@@ -65,44 +58,6 @@ export default function InsightsScreen() {
       return item.category === selectedFilter;
     });
   }, [activeInsights, selectedFilter]);
-
-  const digestStats = useMemo(() => {
-    const open = activeInsights.filter((i) => !i.handled);
-    return {
-      priorityCount: open.filter((i) => i.isPriority).length,
-      emailCount: open.filter((i) => i.category === 'Email').length,
-      socialCount: open.filter((i) => i.category === 'Socials').length,
-    };
-  }, [activeInsights]);
-
-  const handlePressAccount = (account: ConnectedAccount) => {
-    if (!account.connected) {
-      Alert.alert(
-        `Connect ${account.name}`,
-        `Simulate connecting your ${account.name} account to pull insights into Veda?`,
-        [
-          { text: 'Cancel', style: 'cancel' },
-          {
-            text: 'Connect',
-            onPress: () => {
-              setAccounts((prev) =>
-                prev.map((a) =>
-                  a.id === account.id
-                    ? { ...a, connected: true, handle: 'Synced' }
-                    : a
-                )
-              );
-            },
-          },
-        ]
-      );
-      return;
-    }
-
-    if (account.id === 'gmail') setSelectedFilter('Email');
-    else if (account.id === 'calendar') setSelectedFilter('Calendar');
-    else setSelectedFilter('Socials');
-  };
 
   const handleToggleHandled = (id: string) => {
     setInsights((prev) =>
@@ -145,26 +100,7 @@ export default function InsightsScreen() {
         ]}
         showsVerticalScrollIndicator={false}
       >
-        {/* Daily AI Digest Banner */}
-        <InsightsDigestBanner
-          priorityCount={digestStats.priorityCount}
-          emailCount={digestStats.emailCount}
-          socialCount={digestStats.socialCount}
-          onPressBriefMe={() =>
-            Alert.alert(
-              'Veda Daily Briefing',
-              `You have ${digestStats.priorityCount} priority items across ${digestStats.emailCount} emails and ${digestStats.socialCount} social updates.`
-            )
-          }
-        />
-
-        {/* Connected Accounts Status Strip */}
-        <ConnectedAccountsStrip
-          accounts={accounts}
-          onPressAccount={handlePressAccount}
-        />
-
-        {/* Source Filter Chips */}
+        {/* Category pills */}
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -184,19 +120,18 @@ export default function InsightsScreen() {
                   setSelectedFilter(filter);
                 }}
                 style={({ pressed }) => [
-                  styles.filterChip,
+                  styles.filterPill,
                   {
-                    backgroundColor: active ? colors.primary : colors.surface,
-                    borderColor: active ? colors.primary : colors.border,
+                    backgroundColor: active ? colors.accent : colors.surface,
                     opacity: pressed ? 0.8 : 1,
                   },
                 ]}
               >
                 <Text
                   style={[
-                    styles.filterChipText,
+                    styles.filterText,
                     {
-                      color: active ? colors.onPrimary : colors.textSecondary,
+                      color: active ? colors.onAccent : colors.textSecondary,
                       fontFamily: active ? 'font-semibold' : 'font-medium',
                     },
                   ]}
@@ -208,50 +143,36 @@ export default function InsightsScreen() {
           })}
         </ScrollView>
 
-        {/* Insights Feed */}
-        <View style={styles.feedList}>
+        {/* Connected apps stack */}
+        <ConnectedAccountsStack
+          accounts={accounts}
+          onPress={() => router.push('/connected-apps')}
+        />
+
+        {/* Feed */}
+        <View style={styles.feed}>
           {filteredInsights.length === 0 ? (
-            <View
-              style={[
-                styles.emptyCard,
-                {
-                  backgroundColor: colors.surface,
-                  borderColor: colors.border,
-                },
-              ]}
-            >
-              <Ionicons
-                name="sparkles-outline"
-                size={26}
-                color={colors.secondary}
-              />
+            <View style={styles.empty}>
+              <View
+                style={[
+                  styles.emptyIcon,
+                  { backgroundColor: colors.surfaceMuted },
+                ]}
+              >
+                <Ionicons
+                  name="sparkles-outline"
+                  size={22}
+                  color={colors.textSecondary}
+                />
+              </View>
               <Text style={[styles.emptyTitle, { color: colors.text }]}>
-                All clear here
+                Nothing here
               </Text>
               <Text
                 style={[styles.emptySubtitle, { color: colors.textSecondary }]}
               >
-                No insights match the “{selectedFilter}” filter right now.
+                No insights under “{selectedFilter}” right now.
               </Text>
-              {selectedFilter !== 'All' && (
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => setSelectedFilter('All')}
-                  style={[
-                    styles.resetBtn,
-                    { backgroundColor: colors.secondaryContainer },
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.resetBtnText,
-                      { color: colors.onSecondaryContainer },
-                    ]}
-                  >
-                    Show all insights
-                  </Text>
-                </Pressable>
-              )}
             </View>
           ) : (
             filteredInsights.map((insight) => (
@@ -287,49 +208,46 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     paddingTop: 4,
-    gap: 18,
+    gap: 14,
   },
   filterRow: {
     paddingHorizontal: 16,
     gap: 8,
   },
-  filterChip: {
-    paddingHorizontal: 15,
-    paddingVertical: 8,
-    borderRadius: 999,
-    borderWidth: 1,
+  filterPill: {
+    height: 38,
+    paddingHorizontal: 18,
+    borderRadius: 19,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  filterChipText: {
-    fontSize: 13.5,
+  filterText: {
+    fontSize: 14,
   },
-  feedList: {
+  feed: {
     paddingHorizontal: 16,
     gap: 12,
+    marginTop: 2,
   },
-  emptyCard: {
-    borderRadius: 22,
-    borderWidth: 1,
-    padding: 24,
+  empty: {
     alignItems: 'center',
     gap: 8,
+    paddingVertical: 48,
+  },
+  emptyIcon: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 4,
   },
   emptyTitle: {
     fontFamily: 'font-semibold',
-    fontSize: 16,
+    fontSize: 16.5,
   },
   emptySubtitle: {
     fontFamily: 'font-regular',
     fontSize: 13.5,
-    textAlign: 'center',
-  },
-  resetBtn: {
-    marginTop: 6,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 999,
-  },
-  resetBtnText: {
-    fontFamily: 'font-semibold',
-    fontSize: 13,
   },
 });

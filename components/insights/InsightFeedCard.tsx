@@ -25,7 +25,7 @@ export function InsightFeedCard({
   const colorScheme = useColorScheme();
   const colors = Colors[colorScheme];
 
-  const triggerHaptic = () => {
+  const haptic = () => {
     if (Platform.OS !== 'web') {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     }
@@ -36,167 +36,120 @@ export function InsightFeedCard({
       accessibilityRole="button"
       accessibilityLabel={`${insight.sourceLabel}: ${insight.title}`}
       onPress={() => {
-        triggerHaptic();
+        haptic();
         onPressCard(insight);
       }}
       style={({ pressed }) => [
         styles.card,
         {
           backgroundColor: colors.surface,
-          borderColor:
-            insight.isPriority && !insight.handled
-              ? colors.primary
-              : colors.border,
-          shadowColor: colors.shadow,
-          opacity: pressed ? 0.9 : insight.handled ? 0.62 : 1,
+          opacity: insight.handled ? 0.5 : pressed ? 0.92 : 1,
+          transform: [{ scale: pressed ? 0.99 : 1 }],
         },
       ]}
     >
-      {/* Top Row: Source + Priority + Time */}
-      <View style={styles.topRow}>
-        <View style={styles.sourceGroup}>
-          <View
-            style={[
-              styles.platformBadge,
-              {
-                backgroundColor:
-                  insight.isPriority && !insight.handled
-                    ? colors.primary
-                    : colors.surfaceMuted,
-              },
-            ]}
-          >
-            <Ionicons
-              name={getPlatformIcon(insight.platform)}
-              size={14}
-              color={
-                insight.isPriority && !insight.handled
-                  ? colors.onPrimary
-                  : colors.textSecondary
-              }
-            />
-          </View>
+      <View style={styles.metaRow}>
+        <View
+          style={[styles.iconCircle, { backgroundColor: colors.surfaceMuted }]}
+        >
+          <Ionicons
+            name={getPlatformIcon(insight.platform)}
+            size={15}
+            color={colors.textSecondary}
+          />
+        </View>
+        <Text
+          style={[styles.metaText, { color: colors.textMuted }]}
+          numberOfLines={1}
+        >
+          {insight.sender}
+        </Text>
 
-          <View>
-            <Text style={[styles.sourceText, { color: colors.text }]}>
-              {insight.sourceLabel} · {insight.sender}
+        {insight.isPriority && !insight.handled && (
+          <View
+            style={[styles.priorityPill, { backgroundColor: colors.primary }]}
+          >
+            <Text style={[styles.priorityText, { color: colors.onPrimary }]}>
+              Priority
             </Text>
           </View>
-        </View>
+        )}
 
-        <View style={styles.topRight}>
-          {insight.isPriority && !insight.handled && (
-            <View
-              style={[
-                styles.priorityTag,
-                { backgroundColor: colors.primaryContainer },
-              ]}
-            >
-              <Text
-                style={[
-                  styles.priorityTagText,
-                  { color: colors.onPrimaryContainer },
-                ]}
-              >
-                Priority
-              </Text>
-            </View>
-          )}
-          <Text style={[styles.timeText, { color: colors.textMuted }]}>
-            {insight.timeAgo}
-          </Text>
-        </View>
+        <Text style={[styles.metaTime, { color: colors.textMuted }]}>
+          {insight.timeAgo}
+        </Text>
       </View>
 
-      {/* Headline & Summary */}
-      <View style={styles.bodyGroup}>
+      <View style={styles.textBlock}>
         <Text
           style={[
-            styles.titleText,
+            styles.title,
             {
               color: colors.text,
               textDecorationLine: insight.handled ? 'line-through' : 'none',
             },
           ]}
-          numberOfLines={1}
         >
           {insight.title}
         </Text>
         <Text
-          style={[styles.summaryText, { color: colors.textSecondary }]}
+          style={[styles.summary, { color: colors.textSecondary }]}
           numberOfLines={2}
         >
           {insight.summary}
         </Text>
       </View>
 
-      {/* Footer Actions */}
-      <View style={styles.footerRow}>
+      <View style={styles.footer}>
         <Pressable
           accessibilityRole="button"
           onPress={() => {
-            triggerHaptic();
+            haptic();
             onPressQuickAction(insight);
           }}
           style={({ pressed }) => [
-            styles.actionPill,
+            styles.actionButton,
             {
-              backgroundColor: colors.secondaryContainer,
-              opacity: pressed ? 0.78 : 1,
+              backgroundColor: colors.accent,
+              opacity: pressed ? 0.85 : 1,
             },
           ]}
         >
-          <Text
-            style={[
-              styles.actionPillText,
-              { color: colors.onSecondaryContainer },
-            ]}
-          >
+          <Text style={[styles.actionText, { color: colors.onAccent }]}>
             {insight.actionLabel}
           </Text>
-          <Ionicons
-            name="arrow-forward"
-            size={12}
-            color={colors.onSecondaryContainer}
-          />
+          <Ionicons name="arrow-forward" size={14} color={colors.onAccent} />
         </Pressable>
 
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={
-            insight.handled ? 'Mark as unhandled' : 'Mark as handled'
+            insight.handled ? 'Mark as not handled' : 'Mark as handled'
           }
+          hitSlop={8}
           onPress={() => {
-            triggerHaptic();
+            haptic();
             onToggleHandled(insight.id);
           }}
-          style={({ pressed }) => [
-            styles.doneBtn,
-            {
-              backgroundColor: insight.handled
-                ? colors.secondary
-                : colors.surfaceMuted,
-              opacity: pressed ? 0.78 : 1,
-            },
-          ]}
+          style={styles.checkButton}
         >
-          <Ionicons
-            name={insight.handled ? 'checkmark' : 'checkmark-outline'}
-            size={14}
-            color={insight.handled ? colors.onSecondary : colors.textSecondary}
-          />
-          <Text
+          <View
             style={[
-              styles.doneBtnText,
+              StyleSheet.absoluteFill,
+              styles.checkFill,
               {
-                color: insight.handled
-                  ? colors.onSecondary
+                backgroundColor: insight.handled
+                  ? colors.secondary
                   : colors.textSecondary,
+                opacity: insight.handled ? 1 : 0.14,
               },
             ]}
-          >
-            {insight.handled ? 'Handled' : 'Done'}
-          </Text>
+          />
+          <Ionicons
+            name="checkmark"
+            size={17}
+            color={insight.handled ? colors.onSecondary : colors.textSecondary}
+          />
         </Pressable>
       </View>
     </Pressable>
@@ -205,97 +158,80 @@ export function InsightFeedCard({
 
 const styles = StyleSheet.create({
   card: {
-    borderRadius: 22,
-    borderWidth: 1,
-    padding: 15,
-    gap: 11,
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 1,
-    shadowRadius: 10,
-    elevation: 2,
+    borderRadius: 28,
+    paddingHorizontal: 20,
+    paddingVertical: 18,
+    gap: 14,
   },
-  topRow: {
+  metaRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
+    gap: 10,
   },
-  sourceGroup: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    flex: 1,
-  },
-  platformBadge: {
-    width: 28,
-    height: 28,
-    borderRadius: 10,
+  iconCircle: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  sourceText: {
+  metaText: {
+    flex: 1,
     fontFamily: 'font-medium',
-    fontSize: 12.5,
+    fontSize: 13,
   },
-  topRight: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  priorityTag: {
-    paddingHorizontal: 7,
-    paddingVertical: 2,
+  priorityPill: {
+    paddingHorizontal: 9,
+    paddingVertical: 3,
     borderRadius: 999,
   },
-  priorityTagText: {
+  priorityText: {
     fontFamily: 'font-semibold',
-    fontSize: 10.5,
+    fontSize: 11,
   },
-  timeText: {
+  metaTime: {
     fontFamily: 'font-regular',
-    fontSize: 11.5,
+    fontSize: 12,
   },
-  bodyGroup: {
-    gap: 4,
+  textBlock: {
+    gap: 6,
   },
-  titleText: {
-    fontFamily: 'font-semibold',
-    fontSize: 15.5,
-    letterSpacing: -0.2,
+  title: {
+    fontFamily: 'font-bold',
+    fontSize: 19,
+    lineHeight: 24,
+    letterSpacing: -0.4,
   },
-  summaryText: {
+  summary: {
     fontFamily: 'font-regular',
-    fontSize: 13.5,
-    lineHeight: 19.5,
+    fontSize: 14,
+    lineHeight: 20,
   },
-  footerRow: {
+  footer: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     marginTop: 2,
   },
-  actionPill: {
+  actionButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 11,
-    paddingVertical: 6,
-    borderRadius: 999,
+    gap: 7,
+    height: 38,
+    paddingHorizontal: 16,
+    borderRadius: 19,
   },
-  actionPillText: {
-    fontFamily: 'font-medium',
-    fontSize: 12.5,
+  actionText: {
+    fontFamily: 'font-semibold',
+    fontSize: 13.5,
   },
-  doneBtn: {
-    flexDirection: 'row',
+  checkButton: {
+    width: 38,
+    height: 38,
     alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 999,
+    justifyContent: 'center',
   },
-  doneBtnText: {
-    fontFamily: 'font-medium',
-    fontSize: 12,
+  checkFill: {
+    borderRadius: 19,
   },
 });
