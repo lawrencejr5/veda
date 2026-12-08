@@ -16,6 +16,7 @@
     "ios": {
       "supportsTablet": false,
       "userInterfaceStyle": "automatic",
+      "usesAppleSignIn": true,
       "bundleIdentifier": "com.lawrencejr.veda",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
@@ -54,6 +55,7 @@
         }
       ],
       "@react-native-community/datetimepicker",
+      "expo-apple-authentication",
       "expo-audio",
       "expo-build-properties",
       "expo-localization",

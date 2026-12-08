@@ -1,5 +1,10 @@
 import { v } from "convex/values";
 
+export const authProviderValidator = v.union(
+  v.literal("google"),
+  v.literal("apple")
+);
+
 export const themePreferenceValidator = v.union(
   v.literal("system"),
   v.literal("light"),

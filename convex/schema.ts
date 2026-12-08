@@ -2,6 +2,7 @@ import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 
 import {
+  authProviderValidator,
   calendarSyncProviderValidator,
   chatInputModeValidator,
   chatRoleValidator,
@@ -39,6 +40,10 @@ export default defineSchema({
     avatarUrl: v.optional(v.string()),
     avatarStorageId: v.optional(v.id("_storage")),
     timezone: v.optional(v.string()),
+
+    // Linked sign-in providers & stable Apple OIDC subject
+    authProviders: v.optional(v.array(authProviderValidator)),
+    appleSubject: v.optional(v.string()),
 
     // Subscription & RevenueCat entitlement state
     plan: subscriptionPlanValidator,
@@ -86,6 +91,7 @@ export default defineSchema({
     updatedAt: v.number(),
   })
     .index("by_email", ["email"])
+    .index("by_appleSubject", ["appleSubject"])
     .index("by_revenueCatAppUserId", ["revenueCatAppUserId"]),
 
   /**

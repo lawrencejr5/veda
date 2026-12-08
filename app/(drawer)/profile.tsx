@@ -1,4 +1,6 @@
+import { useAuthActions } from '@convex-dev/auth/react';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { useQuery } from 'convex/react';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
 import { useState } from 'react';
@@ -21,6 +23,7 @@ import { HomeHeader } from '@/components/home/HomeHeader';
 import { ThemeSelectorCard } from '@/components/profile/ThemeSelectorCard';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors, { Palette } from '@/constants/Colors';
+import { api } from '@/convex/_generated/api';
 
 type SettingsRowProps = {
   icon: keyof typeof Ionicons.glyphMap;
@@ -136,10 +139,23 @@ export default function ProfileScreen() {
   const colorScheme = useColorScheme();
   const colors = Colors[colorScheme];
   const insets = useSafeAreaInsets();
+  const { signOut } = useAuthActions();
+  const user = useQuery(api.users.currentUser);
 
   const [voiceResponses, setVoiceResponses] = useState(true);
   const [hapticsEnabled, setHapticsEnabled] = useState(true);
   const [pushNotifications, setPushNotifications] = useState(true);
+
+  const displayName = user?.name ?? 'Veda User';
+  const displayEmail = user?.email ?? 'Signed in';
+  const planLabel = user?.plan === 'pro' ? 'Pro' : 'Free';
+  const initials =
+    displayName
+      .trim()
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((part) => part[0]?.toUpperCase() ?? '')
+      .join('') || 'V';
 
   return (
     <SafeAreaView
@@ -175,14 +191,14 @@ export default function ProfileScreen() {
         >
           <View style={[styles.avatar, { backgroundColor: colors.primary }]}>
             <Text style={[styles.avatarText, { color: colors.onPrimary }]}>
-              LJ
+              {initials}
             </Text>
           </View>
 
           <View style={styles.profileInfo}>
             <View style={styles.nameRow}>
               <Text style={[styles.profileName, { color: colors.text }]}>
-                Lawrence Jr.
+                {displayName}
               </Text>
               <View
                 style={[
@@ -196,14 +212,14 @@ export default function ProfileScreen() {
                     { color: colors.onSecondaryContainer },
                   ]}
                 >
-                  Pro
+                  {planLabel}
                 </Text>
               </View>
             </View>
             <Text
               style={[styles.profileEmail, { color: colors.textSecondary }]}
             >
-              lawrencejr@gmail.com
+              {displayEmail}
             </Text>
           </View>
 
@@ -348,7 +364,13 @@ export default function ProfileScreen() {
               onPress={() =>
                 Alert.alert('Sign out', 'Are you sure you want to sign out?', [
                   { text: 'Cancel', style: 'cancel' },
-                  { text: 'Sign out', style: 'destructive' },
+                  {
+                    text: 'Sign out',
+                    style: 'destructive',
+                    onPress: () => {
+                      void signOut();
+                    },
+                  },
                 ])
               }
             />
