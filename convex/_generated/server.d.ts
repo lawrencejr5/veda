@@ -34,6 +34,7 @@ type Env = {
   readonly APP_WEB_ORIGIN: string | undefined;
   readonly AUTH_GOOGLE_ID: string;
   readonly AUTH_GOOGLE_SECRET: string;
+  readonly OPENROUTER_API_KEY: string;
 };
 
 /**

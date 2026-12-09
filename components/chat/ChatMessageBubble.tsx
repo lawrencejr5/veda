@@ -1,0 +1,480 @@
+import Ionicons from "@expo/vector-icons/Ionicons";
+import * as Haptics from "expo-haptics";
+import LottieView from "lottie-react-native";
+import { Fragment, useMemo } from "react";
+import {
+  Image,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+
+import { useColorScheme } from "@/components/useColorScheme";
+import Colors, { type ThemeColors } from "@/constants/Colors";
+import type { Doc, Id } from "@/convex/_generated/dataModel";
+
+const LOADING_JAB_SOURCE = require("../../assets/loading/loading-jab.json");
+const APP_ICON_SOURCE = require("../../assets/images/icon.png");
+
+type ChatMessageBubbleProps = {
+  message: Doc<"chats">;
+  onRetry?: (assistantChatId: Id<"chats">) => void;
+};
+
+type InlineToken =
+  | { type: "text"; value: string }
+  | { type: "bold"; value: string }
+  | { type: "code"; value: string };
+
+function parseInlineTokens(line: string): InlineToken[] {
+  const tokens: InlineToken[] = [];
+  const pattern = /(\*\*[^*]+\*\*|`[^`]+`)/g;
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+
+  while ((match = pattern.exec(line)) !== null) {
+    if (match.index > lastIndex) {
+      tokens.push({ type: "text", value: line.slice(lastIndex, match.index) });
+    }
+    const raw = match[0];
+    if (raw.startsWith("**") && raw.endsWith("**")) {
+      tokens.push({ type: "bold", value: raw.slice(2, -2) });
+    } else if (raw.startsWith("`") && raw.endsWith("`")) {
+      tokens.push({ type: "code", value: raw.slice(1, -1) });
+    }
+    lastIndex = match.index + raw.length;
+  }
+
+  if (lastIndex < line.length) {
+    tokens.push({ type: "text", value: line.slice(lastIndex) });
+  }
+
+  return tokens;
+}
+
+function InlineText({
+  text,
+  colors,
+  baseColor,
+}: {
+  text: string;
+  colors: ThemeColors;
+  baseColor: string;
+}) {
+  const tokens = useMemo(() => parseInlineTokens(text), [text]);
+
+  return (
+    <>
+      {tokens.map((token, idx) => {
+        if (token.type === "bold") {
+          return (
+            <Text key={idx} style={[styles.boldText, { color: baseColor }]}>
+              {token.value}
+            </Text>
+          );
+        }
+        if (token.type === "code") {
+          return (
+            <Text
+              key={idx}
+              style={[
+                styles.inlineCode,
+                {
+                  color: colors.primary,
+                  backgroundColor: colors.surfaceMuted,
+                },
+              ]}
+            >
+              {` ${token.value} `}
+            </Text>
+          );
+        }
+        return <Fragment key={idx}>{token.value}</Fragment>;
+      })}
+    </>
+  );
+}
+
+function FormattedAssistantText({
+  content,
+  colors,
+}: {
+  content: string;
+  colors: ThemeColors;
+}) {
+  const blocks = useMemo(() => {
+    return content
+      .replace(/\r\n/g, "\n")
+      .split("\n")
+      .map((line) => line.trimEnd());
+  }, [content]);
+
+  return (
+    <View style={styles.formattedWrap}>
+      {blocks.map((line, index) => {
+        const trimmed = line.trim();
+        if (trimmed.length === 0) {
+          return <View key={index} style={styles.paragraphSpacer} />;
+        }
+
+        // Heading (#, ##, ###)
+        const headingMatch = trimmed.match(/^#{1,3}\s+(.+)$/);
+        if (headingMatch) {
+          return (
+            <Text
+              key={index}
+              selectable
+              style={[styles.headingText, { color: colors.text }]}
+            >
+              <InlineText
+                text={headingMatch[1]}
+                colors={colors}
+                baseColor={colors.text}
+              />
+            </Text>
+          );
+        }
+
+        // Bullet list (- , * , • )
+        const bulletMatch = trimmed.match(/^(?:[-*•])\s+(.+)$/);
+        if (bulletMatch) {
+          return (
+            <View key={index} style={styles.listRow}>
+              <View
+                style={[styles.bulletDot, { backgroundColor: colors.primary }]}
+              />
+              <Text
+                selectable
+                style={[
+                  styles.assistantText,
+                  styles.flexText,
+                  { color: colors.text },
+                ]}
+              >
+                <InlineText
+                  text={bulletMatch[1]}
+                  colors={colors}
+                  baseColor={colors.text}
+                />
+              </Text>
+            </View>
+          );
+        }
+
+        // Numbered list (1. , 2. )
+        const numMatch = trimmed.match(/^(\d+\.)\s+(.+)$/);
+        if (numMatch) {
+          return (
+            <View key={index} style={styles.listRow}>
+              <Text style={[styles.listNumber, { color: colors.primary }]}>
+                {numMatch[1]}
+              </Text>
+              <Text
+                selectable
+                style={[
+                  styles.assistantText,
+                  styles.flexText,
+                  { color: colors.text },
+                ]}
+              >
+                <InlineText
+                  text={numMatch[2]}
+                  colors={colors}
+                  baseColor={colors.text}
+                />
+              </Text>
+            </View>
+          );
+        }
+
+        return (
+          <Text
+            key={index}
+            selectable
+            style={[styles.assistantText, { color: colors.text }]}
+          >
+            <InlineText
+              text={trimmed}
+              colors={colors}
+              baseColor={colors.text}
+            />
+          </Text>
+        );
+      })}
+    </View>
+  );
+}
+
+export function ChatMessageBubble({
+  message,
+  onRetry,
+}: ChatMessageBubbleProps) {
+  const colorScheme = useColorScheme();
+  const colors = Colors[colorScheme];
+
+  const lottieColorFilters = useMemo(
+    () => [
+      { keypath: "loop-jab", color: colors.primary },
+      { keypath: "element-1", color: colors.primary },
+      { keypath: "Element-2", color: colors.primary },
+      { keypath: "Element-3", color: colors.primary },
+      { keypath: "Vector 4", color: colors.primary },
+      { keypath: ".primary", color: colors.primary },
+    ],
+    [colors.primary],
+  );
+
+  if (message.role === "user") {
+    return (
+      <View style={styles.userRow}>
+        <View
+          style={[
+            styles.userBubble,
+            {
+              backgroundColor: colors.surfaceMuted,
+              shadowColor: colors.onPrimary,
+            },
+          ]}
+        >
+          <Text selectable style={[styles.userText, { color: colors.text }]}>
+            {message.content}
+          </Text>
+        </View>
+      </View>
+    );
+  }
+
+  const isLoading =
+    message.status === "pending" ||
+    (message.status === "streaming" && message.content.trim().length === 0);
+  const isStreaming =
+    message.status === "streaming" && message.content.trim().length > 0;
+  const isError = message.status === "error";
+
+  return (
+    <View style={styles.assistantSection}>
+      {/* Assistant Header with App Icon */}
+      <View style={styles.assistantHeader}>
+        <Image
+          source={APP_ICON_SOURCE}
+          resizeMode="contain"
+          style={styles.assistantIcon}
+          accessibilityLabel="Xelma"
+        />
+        <Text style={[styles.assistantLabel, { color: colors.textSecondary }]}>
+          Xelma
+        </Text>
+      </View>
+
+      {/* Full-width, borderless, background-free AI response */}
+      {isLoading ? (
+        <View style={styles.loadingWrap}>
+          <LottieView
+            source={LOADING_JAB_SOURCE}
+            autoPlay
+            loop
+            colorFilters={lottieColorFilters}
+            style={styles.loadingLottie}
+          />
+        </View>
+      ) : isError ? (
+        <View style={styles.errorWrap}>
+          <View style={styles.errorHeader}>
+            <Ionicons
+              name="alert-circle-outline"
+              size={16}
+              color={colors.error}
+            />
+            <Text style={[styles.errorText, { color: colors.error }]}>
+              {message.errorMessage ??
+                "Xelma couldn’t respond right now. Please try again."}
+            </Text>
+          </View>
+
+          {onRetry && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Retry response"
+              onPress={() => {
+                if (Platform.OS !== "web") {
+                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                }
+                onRetry(message._id);
+              }}
+              style={({ pressed }) => [
+                styles.retryPill,
+                {
+                  backgroundColor: colors.surfaceMuted,
+                  opacity: pressed ? 0.8 : 1,
+                },
+              ]}
+            >
+              <Ionicons name="refresh-outline" size={14} color={colors.text} />
+              <Text style={[styles.retryText, { color: colors.text }]}>
+                Retry
+              </Text>
+            </Pressable>
+          )}
+        </View>
+      ) : (
+        <View style={styles.assistantContentWrap}>
+          <FormattedAssistantText content={message.content} colors={colors} />
+          {isStreaming && (
+            <View style={styles.streamingFooter}>
+              <LottieView
+                source={LOADING_JAB_SOURCE}
+                autoPlay
+                loop
+                colorFilters={lottieColorFilters}
+                style={styles.streamingLottie}
+              />
+            </View>
+          )}
+        </View>
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  userRow: {
+    width: "100%",
+    alignItems: "flex-end",
+    paddingHorizontal: 18,
+  },
+  userBubble: {
+    maxWidth: "80%",
+    borderRadius: 22,
+    borderBottomRightRadius: 6,
+    paddingHorizontal: 15,
+    paddingVertical: 11,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 1,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  userText: {
+    fontFamily: "font-regular",
+    fontSize: 15,
+    lineHeight: 22,
+    letterSpacing: -0.1,
+  },
+  assistantSection: {
+    width: "100%",
+    paddingHorizontal: 20,
+    gap: 8,
+  },
+  assistantHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  assistantIcon: {
+    width: 22,
+    height: 22,
+  },
+  assistantLabel: {
+    fontFamily: "font-semibold",
+    fontSize: 13.5,
+    letterSpacing: -0.1,
+  },
+  loadingWrap: {
+    paddingVertical: 2,
+    alignItems: "flex-start",
+  },
+  loadingLottie: {
+    width: 34,
+    height: 34,
+  },
+  assistantContentWrap: {
+    width: "100%",
+    gap: 6,
+  },
+  formattedWrap: {
+    width: "100%",
+    gap: 6,
+  },
+  paragraphSpacer: {
+    height: 4,
+  },
+  headingText: {
+    fontFamily: "font-semibold",
+    fontSize: 16,
+    lineHeight: 23,
+    letterSpacing: -0.2,
+    marginTop: 2,
+  },
+  assistantText: {
+    fontFamily: "font-regular",
+    fontSize: 15.5,
+    lineHeight: 23.5,
+    letterSpacing: -0.1,
+  },
+  flexText: {
+    flex: 1,
+  },
+  boldText: {
+    fontFamily: "font-semibold",
+  },
+  inlineCode: {
+    fontFamily: "font-medium",
+    fontSize: 13.5,
+    borderRadius: 6,
+  },
+  listRow: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 9,
+    paddingLeft: 2,
+  },
+  bulletDot: {
+    width: 5,
+    height: 5,
+    borderRadius: 2.5,
+    marginTop: 9.5,
+  },
+  listNumber: {
+    fontFamily: "font-semibold",
+    fontSize: 14.5,
+    lineHeight: 23.5,
+    minWidth: 18,
+  },
+  streamingFooter: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginTop: 2,
+  },
+  streamingLottie: {
+    width: 20,
+    height: 20,
+  },
+  errorWrap: {
+    gap: 10,
+  },
+  errorHeader: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 8,
+  },
+  errorText: {
+    flex: 1,
+    fontFamily: "font-medium",
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  retryPill: {
+    alignSelf: "flex-start",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 13,
+    paddingVertical: 7,
+    borderRadius: 999,
+  },
+  retryText: {
+    fontFamily: "font-semibold",
+    fontSize: 13,
+  },
+});

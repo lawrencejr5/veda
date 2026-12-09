@@ -27,6 +27,7 @@ const XELMA_BOT_SOURCE = require("../../assets/animations/xelma-bot.json");
 const CONTENT_GAP = 14;
 
 type VedaHeroCenterProps = {
+  userName?: string;
   expandProgress: SharedValue<number>;
   /** 0 → keyboard closed, 1 → keyboard fully open (driven by the real keyboard). */
   keyboardProgress: DerivedValue<number>;
@@ -36,6 +37,7 @@ type VedaHeroCenterProps = {
 };
 
 export function VedaHeroCenter({
+  userName,
   expandProgress,
   keyboardProgress,
   isTrayExpanded,
@@ -153,7 +155,7 @@ export function VedaHeroCenter({
         {/* Centered Greeting */}
         <View style={styles.greetingBlock}>
           <Text style={[styles.greetingName, { color: colors.textSecondary }]}>
-            Hey Lawrencejr
+            {userName ? `Hey ${userName}` : "Hey there"}
           </Text>
           <Text style={[styles.greetingHeadline, { color: colors.text }]}>
             What can I help you{"\n"}with today?

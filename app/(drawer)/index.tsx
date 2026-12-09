@@ -1,3 +1,5 @@
+import { useMutation, useQuery } from "convex/react";
+import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Alert,
@@ -23,6 +25,7 @@ import {
 } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 
+import { ChatMessageList } from "@/components/chat/ChatMessageList";
 import { type AiInsightItem } from "@/components/home/AiInsightCard";
 import { ChatInputBar } from "@/components/home/ChatInputBar";
 import { HomeHeader } from "@/components/home/HomeHeader";
@@ -35,6 +38,8 @@ import { type ScheduleEvent } from "@/components/home/TodayScheduleSection";
 import { VedaHeroCenter } from "@/components/home/VedaHeroCenter";
 import { useColorScheme } from "@/components/useColorScheme";
 import Colors from "@/constants/Colors";
+import { api } from "@/convex/_generated/api";
+import type { Id } from "@/convex/_generated/dataModel";
 
 const HERO_REST_PADDING = PEEK_TRAY_HEIGHT + 8;
 // Keyboard offset (px) at which the "keyboard open" visuals are fully applied.
@@ -46,12 +51,29 @@ export default function HomeScreen() {
   const insets = useSafeAreaInsets();
   const bottomInset = insets.bottom;
 
+  const params = useLocalSearchParams<{ sessionId?: string }>();
+  const activeSessionId: Id<"sessions"> | null =
+    typeof params.sessionId === "string" && params.sessionId.length > 0
+      ? (params.sessionId as Id<"sessions">)
+      : null;
+  const [isStartingChat, setIsStartingChat] = useState(false);
+
   const [message, setMessage] = useState("");
   const [isRecording, setIsRecording] = useState(false);
   const [isTrayExpanded, setIsTrayExpanded] = useState(false);
   const [isInputFocused, setIsInputFocused] = useState(false);
   const [isKeyboardVisible, setIsKeyboardVisible] = useState(false);
   const [stageHeight, setStageHeight] = useState(520);
+
+  const currentUser = useQuery(api.users.currentUser);
+  const messages = useQuery(
+    api.chat.listBySession,
+    activeSessionId ? { sessionId: activeSessionId } : "skip"
+  );
+  const sendMessageMutation = useMutation(api.chat.sendMessage);
+  const retryMessageMutation = useMutation(api.chat.retryMessage);
+
+  const isChatting = activeSessionId !== null || isStartingChat;
 
   const expandProgress = useSharedValue(0);
 
@@ -110,7 +132,7 @@ export default function HomeScreen() {
   const dismissKeyboardPan = useMemo(
     () =>
       Gesture.Pan()
-        .enabled(isKeyboardOpen)
+        .enabled(isKeyboardOpen && !isChatting)
         .activeOffsetY([10, 100])
         .failOffsetX([-20, 20])
         .onEnd((event) => {
@@ -118,7 +140,7 @@ export default function HomeScreen() {
             scheduleOnRN(dismissKeyboard);
           }
         }),
-    [isKeyboardOpen, dismissKeyboard]
+    [isKeyboardOpen, isChatting, dismissKeyboard]
   );
 
   // Hero stays centered in the free space between header and chat input:
@@ -131,6 +153,11 @@ export default function HomeScreen() {
           keyboardOffset.get() / 2,
       },
     ],
+  }));
+
+  // Chat list shifts smoothly above the keyboard while keeping messages visible.
+  const chatStageAnimatedStyle = useAnimatedStyle(() => ({
+    paddingBottom: keyboardOffset.get(),
   }));
 
   // Peek tray slides down and fades out as the keyboard rises.
@@ -151,6 +178,13 @@ export default function HomeScreen() {
     transform: [{ translateY: -keyboardOffset.get() }],
   }));
 
+  const handleNewChat = useCallback(() => {
+    dismissKeyboard();
+    setMessage("");
+    setIsStartingChat(false);
+    router.setParams({ sessionId: undefined });
+  }, [dismissKeyboard]);
+
   const handleSelectSuggestion = (suggestion: SuggestionItem) => {
     setIsRecording(false);
     setMessage(suggestion.prompt);
@@ -168,11 +202,56 @@ export default function HomeScreen() {
     collapseTray();
   };
 
-  const handleSend = (text: string) => {
-    setMessage("");
-    dismissKeyboard();
-    Alert.alert("Message sent to Veda", text);
-  };
+  const handleSend = useCallback(
+    async (text: string) => {
+      const trimmed = text.trim();
+      if (!trimmed) return;
+
+      setMessage("");
+      setIsRecording(false);
+      if (isTrayExpanded) {
+        collapseTray();
+      }
+
+      const creatingNew = activeSessionId === null;
+      if (creatingNew) {
+        setIsStartingChat(true);
+      }
+
+      try {
+        const result = await sendMessageMutation({
+          sessionId: activeSessionId ?? undefined,
+          content: trimmed,
+        });
+
+        if (creatingNew || result.sessionId !== activeSessionId) {
+          router.setParams({ sessionId: result.sessionId });
+        }
+      } catch (err) {
+        setMessage(trimmed);
+        if (creatingNew) {
+          setIsStartingChat(false);
+        }
+        const detail =
+          err instanceof Error
+            ? err.message
+            : "Could not send message. Please try again.";
+        Alert.alert("Message failed", detail);
+      } finally {
+        setIsStartingChat(false);
+      }
+    },
+    [activeSessionId, collapseTray, isTrayExpanded, sendMessageMutation]
+  );
+
+  const handleRetryMessage = useCallback(
+    (assistantChatId: Id<"chats">) => {
+      void retryMessageMutation({ assistantChatId }).catch(() => {
+        Alert.alert("Retry failed", "Please check your connection and try again.");
+      });
+    },
+    [retryMessageMutation]
+  );
 
   const handlePressVoice = () => {
     setIsRecording((prev) => !prev);
@@ -185,13 +264,21 @@ export default function HomeScreen() {
     }
   };
 
+  const greetingName = currentUser?.displayName ?? currentUser?.name;
+
   return (
     <SafeAreaView
       edges={["top", "bottom"]}
       style={[styles.safeArea, { backgroundColor: colors.background }]}
     >
-      <Pressable accessible={false} onPress={dismissKeyboard}>
+      <Pressable
+        accessible={false}
+        onPress={dismissKeyboard}
+        style={[styles.headerWrap, { backgroundColor: colors.background }]}
+      >
         <HomeHeader
+          isChatting={isChatting}
+          onPressNewChat={handleNewChat}
           onPressNotifications={() => {
             dismissKeyboard();
             Alert.alert("Notifications", "You have no new notifications.");
@@ -199,7 +286,7 @@ export default function HomeScreen() {
         />
       </Pressable>
 
-      {/* Center Minimal Hero + Expandable Peek Tray */}
+      {/* Main Stage: Either Active Chat Thread or Home Hero + Peek Tray */}
       <GestureDetector gesture={dismissKeyboardPan}>
         <View
           style={styles.stage}
@@ -208,35 +295,51 @@ export default function HomeScreen() {
             if (h > 0) setStageHeight(h);
           }}
         >
-          <Animated.View style={[styles.heroSlot, heroSlotAnimatedStyle]}>
-            <Pressable
-              accessible={false}
-              onPress={dismissKeyboard}
-              style={styles.flex}
+          {isChatting ? (
+            <Animated.View
+              key="chat-stage"
+              style={[styles.flex, chatStageAnimatedStyle]}
             >
-              <VedaHeroCenter
-                expandProgress={expandProgress}
-                keyboardProgress={keyboardProgress}
-                isTrayExpanded={isTrayExpanded}
-                isKeyboardOpen={isKeyboardOpen}
-                onSelectSuggestion={handleSelectSuggestion}
+              <ChatMessageList
+                messages={messages ?? []}
+                onRetry={handleRetryMessage}
+                bottomPadding={16}
               />
-            </Pressable>
-          </Animated.View>
+            </Animated.View>
+          ) : (
+            <View key="home-stage" style={styles.flex}>
+              <Animated.View style={[styles.heroSlot, heroSlotAnimatedStyle]}>
+                <Pressable
+                  accessible={false}
+                  onPress={dismissKeyboard}
+                  style={styles.flex}
+                >
+                  <VedaHeroCenter
+                    userName={greetingName}
+                    expandProgress={expandProgress}
+                    keyboardProgress={keyboardProgress}
+                    isTrayExpanded={isTrayExpanded}
+                    isKeyboardOpen={isKeyboardOpen}
+                    onSelectSuggestion={handleSelectSuggestion}
+                  />
+                </Pressable>
+              </Animated.View>
 
-          <Animated.View
-            pointerEvents={isKeyboardOpen ? "none" : "box-none"}
-            style={[styles.peekOverlayWrap, peekTrayAnimatedStyle]}
-          >
-            <HomePeekTray
-              containerHeight={stageHeight}
-              isExpanded={isTrayExpanded}
-              expandProgress={expandProgress}
-              onToggleExpand={setIsTrayExpanded}
-              onPressInsight={handlePressInsight}
-              onPressEvent={handlePressEvent}
-            />
-          </Animated.View>
+              <Animated.View
+                pointerEvents={isKeyboardOpen ? "none" : "box-none"}
+                style={[styles.peekOverlayWrap, peekTrayAnimatedStyle]}
+              >
+                <HomePeekTray
+                  containerHeight={stageHeight}
+                  isExpanded={isTrayExpanded}
+                  expandProgress={expandProgress}
+                  onToggleExpand={setIsTrayExpanded}
+                  onPressInsight={handlePressInsight}
+                  onPressEvent={handlePressEvent}
+                />
+              </Animated.View>
+            </View>
+          )}
         </View>
       </GestureDetector>
 
@@ -258,7 +361,9 @@ export default function HomeScreen() {
           }}
           onFocus={handleInputFocus}
           onBlur={() => setIsInputFocused(false)}
-          onSend={handleSend}
+          onSend={(text) => {
+            void handleSend(text);
+          }}
           onPressVoice={handlePressVoice}
           isRecording={isRecording}
         />
@@ -274,9 +379,13 @@ const styles = StyleSheet.create({
   flex: {
     flex: 1,
   },
+  headerWrap: {
+    zIndex: 20,
+  },
   stage: {
     flex: 1,
     position: "relative",
+    overflow: "hidden",
   },
   heroSlot: {
     flex: 1,

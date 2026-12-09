@@ -7,6 +7,7 @@ const app = defineApp({
   env: {
     AUTH_GOOGLE_ID: v.string(),
     AUTH_GOOGLE_SECRET: v.string(),
+    OPENROUTER_API_KEY: v.string(),
     APP_WEB_ORIGIN: v.optional(v.string()),
     ALLOW_EXPO_GO_APPLE_AUTH: v.optional(v.string()),
   },
