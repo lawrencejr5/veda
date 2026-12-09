@@ -28,6 +28,8 @@ type InlineToken =
   | { type: "bold"; value: string }
   | { type: "code"; value: string };
 
+type LottieColorFilter = { keypath: string; color: string };
+
 function parseInlineTokens(line: string): InlineToken[] {
   const tokens: InlineToken[] = [];
   const pattern = /(\*\*[^*]+\*\*|`[^`]+`)/g;
@@ -97,18 +99,52 @@ function InlineText({
   );
 }
 
+function InlineStreamingIndicator({
+  colorFilters,
+}: {
+  colorFilters: LottieColorFilter[];
+}) {
+  return (
+    <View style={styles.inlineLottieWrap}>
+      <LottieView
+        source={LOADING_JAB_SOURCE}
+        autoPlay
+        loop
+        colorFilters={colorFilters}
+        style={styles.inlineLottie}
+      />
+    </View>
+  );
+}
+
 function FormattedAssistantText({
   content,
   colors,
+  isStreaming,
+  lottieColorFilters,
 }: {
   content: string;
   colors: ThemeColors;
+  isStreaming: boolean;
+  lottieColorFilters: LottieColorFilter[];
 }) {
-  const blocks = useMemo(() => {
-    return content
+  const { blocks, lastNonEmptyIndex } = useMemo(() => {
+    const rawLines = content
       .replace(/\r\n/g, "\n")
       .split("\n")
       .map((line) => line.trimEnd());
+
+    // Trim trailing blank lines while streaming so the inline spinner always
+    // sits directly after the last visible text.
+    let lastIdx = rawLines.length - 1;
+    while (lastIdx >= 0 && rawLines[lastIdx].trim().length === 0) {
+      lastIdx--;
+    }
+
+    return {
+      blocks: lastIdx >= 0 ? rawLines.slice(0, lastIdx + 1) : [],
+      lastNonEmptyIndex: lastIdx,
+    };
   }, [content]);
 
   return (
@@ -118,6 +154,8 @@ function FormattedAssistantText({
         if (trimmed.length === 0) {
           return <View key={index} style={styles.paragraphSpacer} />;
         }
+
+        const showInlineSpinner = isStreaming && index === lastNonEmptyIndex;
 
         // Heading (#, ##, ###)
         const headingMatch = trimmed.match(/^#{1,3}\s+(.+)$/);
@@ -133,6 +171,9 @@ function FormattedAssistantText({
                 colors={colors}
                 baseColor={colors.text}
               />
+              {showInlineSpinner && (
+                <InlineStreamingIndicator colorFilters={lottieColorFilters} />
+              )}
             </Text>
           );
         }
@@ -158,6 +199,9 @@ function FormattedAssistantText({
                   colors={colors}
                   baseColor={colors.text}
                 />
+                {showInlineSpinner && (
+                  <InlineStreamingIndicator colorFilters={lottieColorFilters} />
+                )}
               </Text>
             </View>
           );
@@ -184,6 +228,9 @@ function FormattedAssistantText({
                   colors={colors}
                   baseColor={colors.text}
                 />
+                {showInlineSpinner && (
+                  <InlineStreamingIndicator colorFilters={lottieColorFilters} />
+                )}
               </Text>
             </View>
           );
@@ -200,6 +247,9 @@ function FormattedAssistantText({
               colors={colors}
               baseColor={colors.text}
             />
+            {showInlineSpinner && (
+              <InlineStreamingIndicator colorFilters={lottieColorFilters} />
+            )}
           </Text>
         );
       })}
@@ -214,7 +264,7 @@ export function ChatMessageBubble({
   const colorScheme = useColorScheme();
   const colors = Colors[colorScheme];
 
-  const lottieColorFilters = useMemo(
+  const lottieColorFilters = useMemo<LottieColorFilter[]>(
     () => [
       { keypath: "loop-jab", color: colors.primary },
       { keypath: "element-1", color: colors.primary },
@@ -234,7 +284,7 @@ export function ChatMessageBubble({
             styles.userBubble,
             {
               backgroundColor: colors.surfaceMuted,
-              shadowColor: colors.onPrimary,
+              shadowColor: colors.shadow,
             },
           ]}
         >
@@ -253,9 +303,26 @@ export function ChatMessageBubble({
     message.status === "streaming" && message.content.trim().length > 0;
   const isError = message.status === "error";
 
+  // Before any response text arrives, show only the loading animation (no header).
+  if (isLoading) {
+    return (
+      <View style={styles.assistantSection}>
+        <View style={styles.loadingWrap}>
+          <LottieView
+            source={LOADING_JAB_SOURCE}
+            autoPlay
+            loop
+            colorFilters={lottieColorFilters}
+            style={styles.loadingLottie}
+          />
+        </View>
+      </View>
+    );
+  }
+
   return (
     <View style={styles.assistantSection}>
-      {/* Assistant Header with App Icon */}
+      {/* Assistant Header with App Icon — shown once response starts */}
       <View style={styles.assistantHeader}>
         <Image
           source={APP_ICON_SOURCE}
@@ -268,18 +335,7 @@ export function ChatMessageBubble({
         </Text>
       </View>
 
-      {/* Full-width, borderless, background-free AI response */}
-      {isLoading ? (
-        <View style={styles.loadingWrap}>
-          <LottieView
-            source={LOADING_JAB_SOURCE}
-            autoPlay
-            loop
-            colorFilters={lottieColorFilters}
-            style={styles.loadingLottie}
-          />
-        </View>
-      ) : isError ? (
+      {isError ? (
         <View style={styles.errorWrap}>
           <View style={styles.errorHeader}>
             <Ionicons
@@ -319,20 +375,12 @@ export function ChatMessageBubble({
           )}
         </View>
       ) : (
-        <View style={styles.assistantContentWrap}>
-          <FormattedAssistantText content={message.content} colors={colors} />
-          {isStreaming && (
-            <View style={styles.streamingFooter}>
-              <LottieView
-                source={LOADING_JAB_SOURCE}
-                autoPlay
-                loop
-                colorFilters={lottieColorFilters}
-                style={styles.streamingLottie}
-              />
-            </View>
-          )}
-        </View>
+        <FormattedAssistantText
+          content={message.content}
+          colors={colors}
+          isStreaming={isStreaming}
+          lottieColorFilters={lottieColorFilters}
+        />
       )}
     </View>
   );
@@ -388,9 +436,16 @@ const styles = StyleSheet.create({
     width: 34,
     height: 34,
   },
-  assistantContentWrap: {
-    width: "100%",
-    gap: 6,
+  inlineLottieWrap: {
+    width: 24,
+    height: 18,
+    paddingLeft: 6,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  inlineLottie: {
+    width: 18,
+    height: 18,
   },
   formattedWrap: {
     width: "100%",
@@ -440,15 +495,6 @@ const styles = StyleSheet.create({
     fontSize: 14.5,
     lineHeight: 23.5,
     minWidth: 18,
-  },
-  streamingFooter: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginTop: 2,
-  },
-  streamingLottie: {
-    width: 20,
-    height: 20,
   },
   errorWrap: {
     gap: 10,

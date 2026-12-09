@@ -63,7 +63,9 @@ export default function HomeScreen() {
   const [isTrayExpanded, setIsTrayExpanded] = useState(false);
   const [isInputFocused, setIsInputFocused] = useState(false);
   const [isKeyboardVisible, setIsKeyboardVisible] = useState(false);
+  const [keyboardHeightPx, setKeyboardHeightPx] = useState(0);
   const [stageHeight, setStageHeight] = useState(520);
+  const [scrollToEndTrigger, setScrollToEndTrigger] = useState(0);
 
   const currentUser = useQuery(api.users.currentUser);
   const messages = useQuery(
@@ -98,22 +100,46 @@ export default function HomeScreen() {
   const isKeyboardOpen = isInputFocused || isKeyboardVisible;
 
   useEffect(() => {
-    const showEvent =
-      Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow";
-    const hideEvent =
-      Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide";
+    const subs: ReturnType<typeof Keyboard.addListener>[] = [];
 
-    const showSub = Keyboard.addListener(showEvent, () => {
-      setIsKeyboardVisible(true);
-    });
-    const hideSub = Keyboard.addListener(hideEvent, () => {
-      setIsKeyboardVisible(false);
-      setIsInputFocused(false);
-    });
+    if (Platform.OS === "ios") {
+      subs.push(
+        Keyboard.addListener("keyboardWillShow", (event) => {
+          setIsKeyboardVisible(true);
+          setKeyboardHeightPx(event.endCoordinates?.height ?? 0);
+        })
+      );
+      subs.push(
+        Keyboard.addListener("keyboardDidShow", (event) => {
+          setIsKeyboardVisible(true);
+          setKeyboardHeightPx(event.endCoordinates?.height ?? 0);
+        })
+      );
+      subs.push(
+        Keyboard.addListener("keyboardWillHide", () => {
+          setIsKeyboardVisible(false);
+          setIsInputFocused(false);
+          setKeyboardHeightPx(0);
+        })
+      );
+    } else {
+      subs.push(
+        Keyboard.addListener("keyboardDidShow", (event) => {
+          setIsKeyboardVisible(true);
+          setKeyboardHeightPx(event.endCoordinates?.height ?? 0);
+        })
+      );
+      subs.push(
+        Keyboard.addListener("keyboardDidHide", () => {
+          setIsKeyboardVisible(false);
+          setIsInputFocused(false);
+          setKeyboardHeightPx(0);
+        })
+      );
+    }
 
     return () => {
-      showSub.remove();
-      hideSub.remove();
+      subs.forEach((sub) => sub.remove());
     };
   }, []);
 
@@ -155,10 +181,7 @@ export default function HomeScreen() {
     ],
   }));
 
-  // Chat list shifts smoothly above the keyboard while keeping messages visible.
-  const chatStageAnimatedStyle = useAnimatedStyle(() => ({
-    paddingBottom: keyboardOffset.get(),
-  }));
+  const keyboardInset = Math.max(keyboardHeightPx - bottomInset, 0);
 
   // Peek tray slides down and fades out as the keyboard rises.
   const peekTrayAnimatedStyle = useAnimatedStyle(() => {
@@ -209,6 +232,7 @@ export default function HomeScreen() {
 
       setMessage("");
       setIsRecording(false);
+      setScrollToEndTrigger((n) => n + 1);
       if (isTrayExpanded) {
         collapseTray();
       }
@@ -296,16 +320,17 @@ export default function HomeScreen() {
           }}
         >
           {isChatting ? (
-            <Animated.View
-              key="chat-stage"
-              style={[styles.flex, chatStageAnimatedStyle]}
-            >
+            <View key="chat-stage" style={styles.flex}>
               <ChatMessageList
                 messages={messages ?? []}
                 onRetry={handleRetryMessage}
-                bottomPadding={16}
+                onDismissKeyboard={dismissKeyboard}
+                bottomPadding={24}
+                keyboardInset={keyboardInset}
+                isKeyboardOpen={isKeyboardOpen}
+                scrollToEndTrigger={scrollToEndTrigger}
               />
-            </Animated.View>
+            </View>
           ) : (
             <View key="home-stage" style={styles.flex}>
               <Animated.View style={[styles.heroSlot, heroSlotAnimatedStyle]}>
