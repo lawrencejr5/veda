@@ -1,4 +1,5 @@
 import { ConvexAuthProvider } from "@convex-dev/auth/react";
+import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
 import { ConvexReactClient, useConvexAuth } from "convex/react";
 import { useFonts } from "expo-font";
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from "expo-router";
@@ -81,7 +82,9 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <ConvexAuthProvider client={convex} api={authApi} storage={authStorage}>
-        <RootLayoutNav />
+        <BottomSheetModalProvider>
+          <RootLayoutNav />
+        </BottomSheetModalProvider>
       </ConvexAuthProvider>
     </GestureHandlerRootView>
   );

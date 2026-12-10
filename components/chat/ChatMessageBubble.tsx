@@ -1,7 +1,7 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import * as Haptics from "expo-haptics";
 import LottieView from "lottie-react-native";
-import { Fragment, useMemo } from "react";
+import { Fragment, useEffect, useMemo } from "react";
 import {
   Image,
   Platform,
@@ -10,6 +10,14 @@ import {
   Text,
   View,
 } from "react-native";
+import Animated, {
+  Easing,
+  cancelAnimation,
+  useAnimatedStyle,
+  useSharedValue,
+  withRepeat,
+  withTiming,
+} from "react-native-reanimated";
 
 import {
   ChatSourcesPill,
@@ -117,6 +125,53 @@ function InlineStreamingIndicator({
         loop
         colorFilters={colorFilters}
         style={styles.inlineLottie}
+      />
+    </View>
+  );
+}
+
+function SearchingWebIndicator({
+  color,
+  colorFilters,
+}: {
+  color: string;
+  colorFilters: LottieColorFilter[];
+}) {
+  const pulse = useSharedValue(1);
+
+  useEffect(() => {
+    pulse.set(
+      withRepeat(
+        withTiming(0.35, {
+          duration: 780,
+          easing: Easing.inOut(Easing.ease),
+        }),
+        -1,
+        true,
+      ),
+    );
+    return () => {
+      cancelAnimation(pulse);
+    };
+  }, [pulse]);
+
+  const textAnimatedStyle = useAnimatedStyle(() => ({
+    opacity: pulse.get(),
+  }));
+
+  return (
+    <View style={styles.searchingRow}>
+      <Animated.Text
+        style={[styles.searchingText, { color }, textAnimatedStyle]}
+      >
+        Searching the web
+      </Animated.Text>
+      <LottieView
+        source={LOADING_JAB_SOURCE}
+        autoPlay
+        loop
+        colorFilters={colorFilters}
+        style={styles.searchingLottie}
       />
     </View>
   );
@@ -302,26 +357,37 @@ export function ChatMessageBubble({
     );
   }
 
+  const isSearching = message.status === "searching";
   const isLoading =
     message.status === "pending" ||
+    isSearching ||
     (message.status === "streaming" && message.content.trim().length === 0);
   const isStreaming =
     message.status === "streaming" && message.content.trim().length > 0;
   const isError = message.status === "error";
 
-  // Before any response text arrives, show only the loading animation (no header).
+  // Before any response text arrives, show the loading animation (no header).
+  // When searching the web, show pulsing "Searching the web" followed by a
+  // text-sized loading animation.
   if (isLoading) {
     return (
       <View style={styles.assistantSection}>
-        <View style={styles.loadingWrap}>
-          <LottieView
-            source={LOADING_JAB_SOURCE}
-            autoPlay
-            loop
+        {isSearching ? (
+          <SearchingWebIndicator
+            color={colors.textSecondary}
             colorFilters={lottieColorFilters}
-            style={styles.loadingLottie}
           />
-        </View>
+        ) : (
+          <View style={styles.loadingWrap}>
+            <LottieView
+              source={LOADING_JAB_SOURCE}
+              autoPlay
+              loop
+              colorFilters={lottieColorFilters}
+              style={styles.loadingLottie}
+            />
+          </View>
+        )}
       </View>
     );
   }
@@ -449,6 +515,22 @@ const styles = StyleSheet.create({
   loadingLottie: {
     width: 34,
     height: 34,
+  },
+  searchingRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingVertical: 4,
+  },
+  searchingText: {
+    fontFamily: "font-medium",
+    fontSize: 14.5,
+    lineHeight: 20,
+    letterSpacing: -0.1,
+  },
+  searchingLottie: {
+    width: 18,
+    height: 18,
   },
   inlineLottieWrap: {
     width: 24,

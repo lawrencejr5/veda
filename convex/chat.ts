@@ -473,6 +473,13 @@ export const generateReply = internalAction({
         );
 
         if (intent === "SEARCH") {
+          await ctx.runMutation(internal.chat.updateAssistantMessage, {
+            sessionId: args.sessionId,
+            assistantChatId: args.assistantChatId,
+            content: "",
+            status: "searching",
+          });
+
           try {
             const searchResult = (await ctx.runAction(internal.brave.search, {
               query: latestUserMessage.content,

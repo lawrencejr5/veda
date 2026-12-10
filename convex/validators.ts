@@ -65,6 +65,7 @@ export const chatInputModeValidator = v.union(
 
 export const chatStatusValidator = v.union(
   v.literal("pending"),
+  v.literal("searching"),
   v.literal("streaming"),
   v.literal("complete"),
   v.literal("error")

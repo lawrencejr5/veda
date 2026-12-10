@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { FlatList, StyleSheet, View } from "react-native";
 
 import { ChatMessageBubble } from "@/components/chat/ChatMessageBubble";
 import {
   ChatSourcesSheet,
   type ChatSource,
+  type ChatSourcesSheetRef,
 } from "@/components/chat/ChatSourcesSheet";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 
@@ -29,7 +30,11 @@ export function ChatMessageList({
   scrollToEndTrigger = 0,
 }: ChatMessageListProps) {
   const listRef = useRef<FlatList<Doc<"chats">>>(null);
-  const [activeSources, setActiveSources] = useState<ChatSource[] | null>(null);
+  const sourcesSheetRef = useRef<ChatSourcesSheetRef>(null);
+
+  const handlePressSources = useCallback((sources: ChatSource[]) => {
+    sourcesSheetRef.current?.present(sources);
+  }, []);
 
   // True whenever the user is at/near the end of the chat.
   // Only released when the user actively drags upward, never by synthetic
@@ -104,7 +109,7 @@ export function ChatMessageList({
           <ChatMessageBubble
             message={item}
             onRetry={onRetry}
-            onPressSources={setActiveSources}
+            onPressSources={handlePressSources}
           />
         )}
         contentContainerStyle={styles.contentContainer}
@@ -185,10 +190,7 @@ export function ChatMessageList({
         }}
       />
 
-      <ChatSourcesSheet
-        sources={activeSources}
-        onClose={() => setActiveSources(null)}
-      />
+      <ChatSourcesSheet ref={sourcesSheetRef} />
     </>
   );
 }

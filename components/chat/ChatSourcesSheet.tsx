@@ -1,17 +1,30 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
+import {
+  BottomSheetBackdrop,
+  BottomSheetModal,
+  BottomSheetScrollView,
+  type BottomSheetBackdropProps,
+} from "@gorhom/bottom-sheet";
 import * as Haptics from "expo-haptics";
 import * as WebBrowser from "expo-web-browser";
-import { useMemo, useState } from "react";
+import {
+  forwardRef,
+  useCallback,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   Image,
-  Modal,
+  Keyboard,
   Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useColorScheme } from "@/components/useColorScheme";
 import Colors, { type ThemeColors } from "@/constants/Colors";
@@ -162,156 +175,205 @@ export function ChatSourcesPill({ sources, onPress }: ChatSourcesPillProps) {
   );
 }
 
-type ChatSourcesSheetProps = {
-  sources: ChatSource[] | null;
-  onClose: () => void;
+export type ChatSourcesSheetRef = {
+  present: (sources: ChatSource[]) => void;
+  dismiss: () => void;
 };
 
-export function ChatSourcesSheet({ sources, onClose }: ChatSourcesSheetProps) {
-  const colorScheme = useColorScheme();
-  const colors = Colors[colorScheme];
+export const ChatSourcesSheet = forwardRef<ChatSourcesSheetRef>(
+  function ChatSourcesSheet(_props, ref) {
+    const colorScheme = useColorScheme();
+    const colors = Colors[colorScheme];
+    const insets = useSafeAreaInsets();
+    const bottomSheetRef = useRef<BottomSheetModal<ChatSource[]>>(null);
+    const snapPoints = useMemo(() => ["30%", "70%"], []);
 
-  const triggerHaptic = () => {
-    if (Platform.OS !== "web") {
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    }
-  };
+    useImperativeHandle(
+      ref,
+      () => ({
+        present: (sources: ChatSource[]) => {
+          if (sources.length === 0) return;
+          Keyboard.dismiss();
+          bottomSheetRef.current?.present(sources);
+        },
+        dismiss: () => {
+          bottomSheetRef.current?.dismiss();
+        },
+      }),
+      [],
+    );
 
-  const handleOpenSource = async (url: string) => {
-    triggerHaptic();
-    try {
-      await WebBrowser.openBrowserAsync(url);
-    } catch {
-      // Ignore browser launch cancellation/errors
-    }
-  };
-
-  return (
-    <Modal
-      visible={sources !== null && sources.length > 0}
-      transparent
-      animationType="slide"
-      onRequestClose={onClose}
-    >
-      <View style={styles.overlay}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Close sources"
-          style={[styles.backdrop, { backgroundColor: colors.overlay }]}
-          onPress={onClose}
+    const renderBackdrop = useCallback(
+      (props: BottomSheetBackdropProps) => (
+        <BottomSheetBackdrop
+          {...props}
+          appearsOnIndex={0}
+          disappearsOnIndex={-1}
+          opacity={0.45}
+          pressBehavior="close"
         />
+      ),
+      [],
+    );
 
-        <View
-          style={[
-            styles.sheet,
-            {
-              backgroundColor: colors.surface,
-              borderColor: colors.border,
-            },
-          ]}
-        >
-          <View style={styles.sheetHeader}>
-            <View style={styles.headerTitleGroup}>
-              <Text style={[styles.sheetTitle, { color: colors.text }]}>
-                Sources
-              </Text>
-              {sources && (
-                <View
+    const triggerHaptic = () => {
+      if (Platform.OS !== "web") {
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      }
+    };
+
+    const handleOpenSource = async (url: string) => {
+      triggerHaptic();
+      try {
+        await WebBrowser.openBrowserAsync(url);
+      } catch {
+        // Ignore browser launch cancellation/errors
+      }
+    };
+
+    return (
+      <BottomSheetModal<ChatSource[]>
+        ref={bottomSheetRef}
+        index={0}
+        snapPoints={snapPoints}
+        enablePanDownToClose
+        enableDynamicSizing={false}
+        backdropComponent={renderBackdrop}
+        backgroundStyle={{
+          backgroundColor: colors.surface,
+          borderTopLeftRadius: 28,
+          borderTopRightRadius: 28,
+          borderWidth: 1,
+          borderColor: colors.border,
+        }}
+        handleIndicatorStyle={{
+          backgroundColor: colors.border,
+          width: 38,
+        }}
+      >
+        {({ data }) => {
+          const sources = data ?? [];
+          return (
+            <View style={styles.sheetContainer}>
+              <View style={styles.sheetHeader}>
+                <View style={styles.headerTitleGroup}>
+                  <Text style={[styles.sheetTitle, { color: colors.text }]}>
+                    Sources
+                  </Text>
+                  <View
+                    style={[
+                      styles.countBadge,
+                      { backgroundColor: colors.surfaceMuted },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.countText,
+                        { color: colors.textSecondary },
+                      ]}
+                    >
+                      {sources.length}
+                    </Text>
+                  </View>
+                </View>
+
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Close sources sheet"
+                  onPress={() => {
+                    triggerHaptic();
+                    bottomSheetRef.current?.dismiss();
+                  }}
                   style={[
-                    styles.countBadge,
+                    styles.closeButton,
                     { backgroundColor: colors.surfaceMuted },
                   ]}
                 >
-                  <Text
-                    style={[styles.countText, { color: colors.textSecondary }]}
-                  >
-                    {sources.length}
-                  </Text>
-                </View>
-              )}
-            </View>
-
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Close sources sheet"
-              onPress={() => {
-                triggerHaptic();
-                onClose();
-              }}
-              style={[
-                styles.closeButton,
-                { backgroundColor: colors.surfaceMuted },
-              ]}
-            >
-              <Ionicons name="close" size={18} color={colors.textSecondary} />
-            </Pressable>
-          </View>
-
-          <ScrollView
-            showsVerticalScrollIndicator={false}
-            contentContainerStyle={styles.listContent}
-          >
-            {sources?.map((source, index) => {
-              const host = getHostname(source.url);
-              return (
-                <Pressable
-                  key={`${source.url}-${index}`}
-                  accessibilityRole="link"
-                  accessibilityLabel={`Open ${source.title}`}
-                  onPress={() => void handleOpenSource(source.url)}
-                  style={({ pressed }) => [
-                    styles.sourceRow,
-                    {
-                      backgroundColor: colors.background,
-                      borderColor: colors.border,
-                      opacity: pressed ? 0.8 : 1,
-                    },
-                  ]}
-                >
-                  <View style={styles.sourceTopRow}>
-                    <View style={styles.domainGroup}>
-                      <SourceFavicon
-                        url={source.url}
-                        size={18}
-                        colors={colors}
-                      />
-                      <Text
-                        style={[styles.domainText, { color: colors.primary }]}
-                        numberOfLines={1}
-                      >
-                        {host}
-                      </Text>
-                      {!!source.publishedDate && (
-                        <Text
-                          style={[styles.dateText, { color: colors.textMuted }]}
-                        >
-                          · {source.publishedDate}
-                        </Text>
-                      )}
-                    </View>
-
-                    <Ionicons
-                      name="open-outline"
-                      size={15}
-                      color={colors.textMuted}
-                    />
-                  </View>
-
-                  <Text
-                    style={[styles.sourceTitle, { color: colors.text }]}
-                    numberOfLines={2}
-                  >
-                    {source.title}
-                  </Text>
+                  <Ionicons
+                    name="close"
+                    size={18}
+                    color={colors.textSecondary}
+                  />
                 </Pressable>
-              );
-            })}
-          </ScrollView>
-        </View>
-      </View>
-    </Modal>
-  );
-}
+              </View>
+
+              <BottomSheetScrollView
+                style={styles.scrollView}
+                showsVerticalScrollIndicator={false}
+                contentContainerStyle={[
+                  styles.listContent,
+                  { paddingBottom: Math.max(insets.bottom, 20) + 12 },
+                ]}
+              >
+                {sources.map((source, index) => {
+                  const host = getHostname(source.url);
+                  return (
+                    <Pressable
+                      key={`${source.url}-${index}`}
+                      accessibilityRole="link"
+                      accessibilityLabel={`Open ${source.title}`}
+                      onPress={() => void handleOpenSource(source.url)}
+                      style={({ pressed }) => [
+                        styles.sourceRow,
+                        {
+                          backgroundColor: colors.background,
+                          borderColor: colors.border,
+                          opacity: pressed ? 0.8 : 1,
+                        },
+                      ]}
+                    >
+                      <View style={styles.sourceTopRow}>
+                        <View style={styles.domainGroup}>
+                          <SourceFavicon
+                            url={source.url}
+                            size={18}
+                            colors={colors}
+                          />
+                          <Text
+                            style={[
+                              styles.domainText,
+                              { color: colors.primary },
+                            ]}
+                            numberOfLines={1}
+                          >
+                            {host}
+                          </Text>
+                          {!!source.publishedDate && (
+                            <Text
+                              style={[
+                                styles.dateText,
+                                { color: colors.textMuted },
+                              ]}
+                            >
+                              · {source.publishedDate}
+                            </Text>
+                          )}
+                        </View>
+
+                        <Ionicons
+                          name="open-outline"
+                          size={15}
+                          color={colors.textMuted}
+                        />
+                      </View>
+
+                      <Text
+                        style={[styles.sourceTitle, { color: colors.text }]}
+                        numberOfLines={2}
+                      >
+                        {source.title}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </BottomSheetScrollView>
+            </View>
+          );
+        }}
+      </BottomSheetModal>
+    );
+  },
+);
 
 const styles = StyleSheet.create({
   fallbackFavicon: {
@@ -338,32 +400,19 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     letterSpacing: -0.1,
   },
-  overlay: {
+  sheetContainer: {
     flex: 1,
-    justifyContent: "flex-end",
   },
-  backdrop: {
-    position: "absolute",
-    top: 0,
-    right: 0,
-    bottom: 0,
-    left: 0,
-  },
-  sheet: {
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    borderWidth: 1,
-    borderBottomWidth: 0,
-    paddingHorizontal: 20,
-    paddingTop: 18,
-    paddingBottom: 32,
-    maxHeight: "72%",
-    gap: 14,
+  scrollView: {
+    flex: 1,
   },
   sheetHeader: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
+    paddingHorizontal: 20,
+    paddingTop: 4,
+    paddingBottom: 14,
   },
   headerTitleGroup: {
     flexDirection: "row",
@@ -393,7 +442,7 @@ const styles = StyleSheet.create({
   },
   listContent: {
     gap: 10,
-    paddingBottom: 8,
+    paddingHorizontal: 20,
   },
   sourceRow: {
     borderRadius: 18,
