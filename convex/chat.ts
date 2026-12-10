@@ -13,6 +13,7 @@ import {
   query,
 } from "./_generated/server";
 import {
+  chatFeedbackValidator,
   chatSourceValidator,
   chatStatusValidator,
   sessionSourceValidator,
@@ -299,6 +300,34 @@ export const sendMessage = mutation({
 /**
  * Retry an assistant message that ended in an error state.
  */
+export const setFeedback = mutation({
+  args: {
+    chatId: v.id("chats"),
+    feedback: v.union(chatFeedbackValidator, v.null()),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const userId = await getAuthUserId(ctx);
+    if (userId === null) {
+      throw new ConvexError("You must be signed in to give feedback.");
+    }
+
+    const chat = await ctx.db.get("chats", args.chatId);
+    if (chat === null || chat.userId !== userId) {
+      throw new ConvexError("Message not found.");
+    }
+    if (chat.role !== "assistant") {
+      throw new ConvexError("Feedback is only supported on assistant replies.");
+    }
+
+    await ctx.db.patch("chats", args.chatId, {
+      feedback: args.feedback ?? undefined,
+      feedbackAt: args.feedback ? Date.now() : undefined,
+    });
+    return null;
+  },
+});
+
 export const retryMessage = mutation({
   args: {
     assistantChatId: v.id("chats"),

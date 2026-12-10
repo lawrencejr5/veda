@@ -25,6 +25,7 @@ import {
 } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 
+import { type ChatFeedbackValue } from "@/components/chat/ChatMessageBubble";
 import { ChatMessageList } from "@/components/chat/ChatMessageList";
 import { type AiInsightItem } from "@/components/home/AiInsightCard";
 import { ChatInputBar } from "@/components/home/ChatInputBar";
@@ -74,6 +75,28 @@ export default function HomeScreen() {
   );
   const sendMessageMutation = useMutation(api.chat.sendMessage);
   const retryMessageMutation = useMutation(api.chat.retryMessage);
+  const setFeedbackMutation = useMutation(
+    api.chat.setFeedback
+  ).withOptimisticUpdate((localStore, args) => {
+    if (!activeSessionId) return;
+    const current = localStore.getQuery(api.chat.listBySession, {
+      sessionId: activeSessionId,
+    });
+    if (!current) return;
+    localStore.setQuery(
+      api.chat.listBySession,
+      { sessionId: activeSessionId },
+      current.map((msg) =>
+        msg._id === args.chatId
+          ? {
+              ...msg,
+              feedback: args.feedback ?? undefined,
+              feedbackAt: args.feedback ? Date.now() : undefined,
+            }
+          : msg
+      )
+    );
+  });
 
   const isChatting = activeSessionId !== null || isStartingChat;
 
@@ -277,6 +300,20 @@ export default function HomeScreen() {
     [retryMessageMutation]
   );
 
+  const handleFeedbackMessage = useCallback(
+    (assistantChatId: Id<"chats">, feedback: ChatFeedbackValue) => {
+      void setFeedbackMutation({ chatId: assistantChatId, feedback }).catch(
+        () => {
+          Alert.alert(
+            "Feedback failed",
+            "Could not save your feedback right now. Please try again."
+          );
+        }
+      );
+    },
+    [setFeedbackMutation]
+  );
+
   const handlePressVoice = () => {
     setIsRecording((prev) => !prev);
   };
@@ -324,6 +361,7 @@ export default function HomeScreen() {
               <ChatMessageList
                 messages={messages ?? []}
                 onRetry={handleRetryMessage}
+                onFeedback={handleFeedbackMessage}
                 onDismissKeyboard={dismissKeyboard}
                 bottomPadding={24}
                 keyboardInset={keyboardInset}

@@ -4,6 +4,7 @@ import { v } from "convex/values";
 import {
   authProviderValidator,
   calendarSyncProviderValidator,
+  chatFeedbackValidator,
   chatInputModeValidator,
   chatRoleValidator,
   chatSourceValidator,
@@ -143,6 +144,10 @@ export default defineSchema({
 
     // Optional web search sources attached to search-backed assistant replies
     sources: v.optional(v.array(chatSourceValidator)),
+
+    // Optional user feedback (like / dislike) on assistant replies
+    feedback: v.optional(chatFeedbackValidator),
+    feedbackAt: v.optional(v.number()),
 
     // Optional AI tool calls & OpenRouter model/usage metadata
     toolCalls: v.optional(

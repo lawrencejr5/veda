@@ -1,7 +1,7 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import * as Haptics from "expo-haptics";
 import LottieView from "lottie-react-native";
-import { Fragment, useEffect, useMemo } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import {
   Image,
   Platform,
@@ -26,14 +26,21 @@ import {
 import { useColorScheme } from "@/components/useColorScheme";
 import Colors, { type ThemeColors } from "@/constants/Colors";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
+import { copyTextToClipboard } from "@/lib/clipboard";
 
 const LOADING_JAB_SOURCE = require("../../assets/loading/loading-jab.json");
 const APP_ICON_SOURCE = require("../../assets/images/icon.png");
+
+export type ChatFeedbackValue = "like" | "dislike" | null;
 
 type ChatMessageBubbleProps = {
   message: Doc<"chats">;
   onRetry?: (assistantChatId: Id<"chats">) => void;
   onPressSources?: (sources: ChatSource[]) => void;
+  onFeedback?: (
+    assistantChatId: Id<"chats">,
+    feedback: ChatFeedbackValue,
+  ) => void;
 };
 
 type InlineToken =
@@ -321,9 +328,47 @@ export function ChatMessageBubble({
   message,
   onRetry,
   onPressSources,
+  onFeedback,
 }: ChatMessageBubbleProps) {
   const colorScheme = useColorScheme();
   const colors = Colors[colorScheme];
+  const [copied, setCopied] = useState(false);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) {
+        clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
+
+  const triggerLightHaptic = () => {
+    if (Platform.OS !== "web") {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    }
+  };
+
+  const handleCopy = async () => {
+    const ok = await copyTextToClipboard(message.content);
+    if (!ok) return;
+    triggerLightHaptic();
+    setCopied(true);
+    if (copyTimerRef.current) {
+      clearTimeout(copyTimerRef.current);
+    }
+    copyTimerRef.current = setTimeout(() => {
+      setCopied(false);
+      copyTimerRef.current = null;
+    }, 1600);
+  };
+
+  const handleToggleFeedback = (value: "like" | "dislike") => {
+    if (!onFeedback) return;
+    triggerLightHaptic();
+    const next: ChatFeedbackValue = message.feedback === value ? null : value;
+    onFeedback(message._id, next);
+  };
 
   const lottieColorFilters = useMemo<LottieColorFilter[]>(
     () => [
@@ -454,11 +499,117 @@ export function ChatMessageBubble({
             isStreaming={isStreaming}
             lottieColorFilters={lottieColorFilters}
           />
-          {!isStreaming && message.sources && message.sources.length > 0 && (
-            <ChatSourcesPill
-              sources={message.sources}
-              onPress={() => onPressSources?.(message.sources!)}
-            />
+          {!isStreaming && message.content.trim().length > 0 && (
+            <View style={styles.assistantFooter}>
+              <View style={styles.footerLeft}>
+                {message.sources && message.sources.length > 0 && (
+                  <ChatSourcesPill
+                    sources={message.sources}
+                    onPress={() => onPressSources?.(message.sources!)}
+                  />
+                )}
+              </View>
+
+              <View style={styles.footerActions}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    message.feedback === "like"
+                      ? "Remove like"
+                      : "Like response"
+                  }
+                  accessibilityState={{
+                    selected: message.feedback === "like",
+                  }}
+                  hitSlop={4}
+                  onPress={() => handleToggleFeedback("like")}
+                  style={({ pressed }) => [
+                    styles.actionButton,
+                    message.feedback === "like" && {
+                      backgroundColor: colors.surfaceMuted,
+                    },
+                    {
+                      opacity: pressed ? 0.7 : 1,
+                      transform: [{ scale: pressed ? 0.92 : 1 }],
+                    },
+                  ]}
+                >
+                  <Ionicons
+                    name={
+                      message.feedback === "like"
+                        ? "thumbs-up"
+                        : "thumbs-up-outline"
+                    }
+                    size={16}
+                    color={
+                      message.feedback === "like"
+                        ? colors.accent
+                        : colors.textMuted
+                    }
+                  />
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    message.feedback === "dislike"
+                      ? "Remove dislike"
+                      : "Dislike response"
+                  }
+                  accessibilityState={{
+                    selected: message.feedback === "dislike",
+                  }}
+                  hitSlop={4}
+                  onPress={() => handleToggleFeedback("dislike")}
+                  style={({ pressed }) => [
+                    styles.actionButton,
+                    message.feedback === "dislike" && {
+                      backgroundColor: colors.surfaceMuted,
+                    },
+                    {
+                      opacity: pressed ? 0.7 : 1,
+                      transform: [{ scale: pressed ? 0.92 : 1 }],
+                    },
+                  ]}
+                >
+                  <Ionicons
+                    name={
+                      message.feedback === "dislike"
+                        ? "thumbs-down"
+                        : "thumbs-down-outline"
+                    }
+                    size={16}
+                    color={
+                      message.feedback === "dislike"
+                        ? colors.accent
+                        : colors.textMuted
+                    }
+                  />
+                </Pressable>
+
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    copied ? "Copied to clipboard" : "Copy response"
+                  }
+                  hitSlop={4}
+                  onPress={() => void handleCopy()}
+                  style={({ pressed }) => [
+                    styles.actionButton,
+                    copied && { backgroundColor: colors.surfaceMuted },
+                    {
+                      opacity: pressed ? 0.7 : 1,
+                      transform: [{ scale: pressed ? 0.92 : 1 }],
+                    },
+                  ]}
+                >
+                  <Ionicons
+                    name={copied ? "checkmark" : "copy-outline"}
+                    size={16}
+                    color={copied ? colors.success : colors.textMuted}
+                  />
+                </Pressable>
+              </View>
+            </View>
           )}
         </>
       )}
@@ -618,5 +769,28 @@ const styles = StyleSheet.create({
   retryText: {
     fontFamily: "font-semibold",
     fontSize: 13,
+  },
+  assistantFooter: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginTop: 6,
+    gap: 12,
+  },
+  footerLeft: {
+    flex: 1,
+    alignItems: "flex-start",
+  },
+  footerActions: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+  },
+  actionButton: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: "center",
+    justifyContent: "center",
   },
 });

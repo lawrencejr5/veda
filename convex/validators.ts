@@ -77,6 +77,11 @@ export const chatSourceValidator = v.object({
   publishedDate: v.optional(v.string()),
 });
 
+export const chatFeedbackValidator = v.union(
+  v.literal("like"),
+  v.literal("dislike")
+);
+
 export const goalCategoryValidator = v.union(
   v.literal("Career"),
   v.literal("Health"),

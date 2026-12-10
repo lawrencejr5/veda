@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useRef } from "react";
 import { FlatList, StyleSheet, View } from "react-native";
 
-import { ChatMessageBubble } from "@/components/chat/ChatMessageBubble";
+import {
+  ChatMessageBubble,
+  type ChatFeedbackValue,
+} from "@/components/chat/ChatMessageBubble";
 import {
   ChatSourcesSheet,
   type ChatSource,
@@ -12,6 +15,7 @@ import type { Doc, Id } from "@/convex/_generated/dataModel";
 type ChatMessageListProps = {
   messages: Doc<"chats">[];
   onRetry?: (assistantChatId: Id<"chats">) => void;
+  onFeedback?: (assistantChatId: Id<"chats">, feedback: ChatFeedbackValue) => void;
   onDismissKeyboard?: () => void;
   bottomPadding?: number;
   keyboardInset?: number;
@@ -23,6 +27,7 @@ type ChatMessageListProps = {
 export function ChatMessageList({
   messages,
   onRetry,
+  onFeedback,
   onDismissKeyboard,
   bottomPadding = 24,
   keyboardInset = 0,
@@ -109,6 +114,7 @@ export function ChatMessageList({
           <ChatMessageBubble
             message={item}
             onRetry={onRetry}
+            onFeedback={onFeedback}
             onPressSources={handlePressSources}
           />
         )}

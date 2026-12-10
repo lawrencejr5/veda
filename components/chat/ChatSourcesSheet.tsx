@@ -389,7 +389,6 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     borderRadius: 999,
     borderWidth: 1,
-    marginTop: 4,
   },
   faviconStack: {
     flexDirection: "row",
