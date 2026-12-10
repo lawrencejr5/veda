@@ -20,6 +20,7 @@ import {
 } from "./validators";
 
 const XELMA_MODEL = "deepseek/deepseek-v4.1-flash";
+const TITLE_MODEL = "google/gemini-2.5-flash-lite";
 const INTENT_MODELS = [
   "google/gemini-2.5-flash-lite",
   "google/gemini-3.1-flash-lite",
@@ -41,6 +42,18 @@ function deriveSessionTitle(firstMessage: string): string {
   const cleaned = firstMessage.replace(/\s+/g, " ").trim();
   if (cleaned.length <= 52) return cleaned;
   return `${cleaned.slice(0, 51).trimEnd()}…`;
+}
+
+function cleanGeneratedTitle(raw: string): string {
+  const firstLine = raw.split(/\r?\n/)[0] ?? "";
+  const stripped = firstLine
+    .replace(/^["'`*#\-\s]+|["'`*.\s]+$/g, "")
+    .replace(/^title\s*:\s*/i, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (stripped.length === 0) return "";
+  if (stripped.length <= 60) return stripped;
+  return `${stripped.slice(0, 59).trimEnd()}…`;
 }
 
 function buildPreview(text: string): string {
@@ -234,6 +247,7 @@ export const sendMessage = mutation({
 
     const now = Date.now();
     let sessionId: Id<"sessions">;
+    let shouldGenerateTitle = false;
 
     if (args.sessionId) {
       const existing = await ctx.db.get("sessions", args.sessionId);
@@ -241,19 +255,19 @@ export const sendMessage = mutation({
         throw new ConvexError("Chat session not found.");
       }
       sessionId = existing._id;
-      const shouldAutoTitle =
+      shouldGenerateTitle =
         existing.messageCount === 0 && existing.title === "New chat";
       await ctx.db.patch("sessions", sessionId, {
-        title: shouldAutoTitle ? deriveSessionTitle(trimmed) : existing.title,
         messageCount: existing.messageCount + 2,
         lastMessagePreview: buildPreview(trimmed),
         lastMessageAt: now,
         updatedAt: now,
       });
     } else {
+      shouldGenerateTitle = true;
       sessionId = await ctx.db.insert("sessions", {
         userId,
-        title: deriveSessionTitle(trimmed),
+        title: "New chat",
         sourceType: args.sourceType ?? "chat",
         sourceInsightId: args.relatedInsightId,
         sourceScheduleId: args.relatedScheduleId,
@@ -292,6 +306,13 @@ export const sendMessage = mutation({
       assistantChatId,
       userId,
     });
+
+    if (shouldGenerateTitle) {
+      await ctx.scheduler.runAfter(0, internal.chat.generateSessionTitle, {
+        sessionId,
+        firstMessage: trimmed,
+      });
+    }
 
     return { sessionId, userChatId, assistantChatId };
   },
@@ -375,6 +396,84 @@ export const stopGeneration = mutation({
     }
 
     return null;
+  },
+});
+
+export const undoLastMessage = mutation({
+  args: {
+    userChatId: v.id("chats"),
+  },
+  returns: v.object({
+    sessionDeleted: v.boolean(),
+    restoredContent: v.string(),
+  }),
+  handler: async (
+    ctx,
+    args
+  ): Promise<{ sessionDeleted: boolean; restoredContent: string }> => {
+    const userId = await getAuthUserId(ctx);
+    if (userId === null) {
+      throw new ConvexError("You must be signed in to undo a message.");
+    }
+
+    const userMessage = await ctx.db.get("chats", args.userChatId);
+    if (
+      userMessage === null ||
+      userMessage.userId !== userId ||
+      userMessage.role !== "user"
+    ) {
+      throw new ConvexError("Message not found.");
+    }
+
+    const sessionMessages = await ctx.db
+      .query("chats")
+      .withIndex("by_sessionId", (q) =>
+        q.eq("sessionId", userMessage.sessionId)
+      )
+      .order("asc")
+      .collect();
+
+    let lastUserIndex = -1;
+    for (let i = sessionMessages.length - 1; i >= 0; i--) {
+      if (sessionMessages[i].role === "user") {
+        lastUserIndex = i;
+        break;
+      }
+    }
+
+    if (
+      lastUserIndex === -1 ||
+      sessionMessages[lastUserIndex]._id !== args.userChatId
+    ) {
+      throw new ConvexError("Only the latest message can be undone.");
+    }
+
+    const toDelete = sessionMessages.slice(lastUserIndex);
+    for (const msg of toDelete) {
+      await ctx.db.delete("chats", msg._id);
+    }
+
+    const remaining = sessionMessages.slice(0, lastUserIndex);
+    if (remaining.length === 0) {
+      await ctx.db.delete("sessions", userMessage.sessionId);
+      return {
+        sessionDeleted: true,
+        restoredContent: userMessage.content,
+      };
+    }
+
+    const lastRemaining = remaining[remaining.length - 1];
+    await ctx.db.patch("sessions", userMessage.sessionId, {
+      messageCount: remaining.length,
+      lastMessagePreview: buildPreview(lastRemaining.content),
+      lastMessageAt: lastRemaining._creationTime,
+      updatedAt: Date.now(),
+    });
+
+    return {
+      sessionDeleted: false,
+      restoredContent: userMessage.content,
+    };
   },
 });
 
@@ -520,6 +619,92 @@ export const updateAssistantMessage = internalMutation({
     }
 
     return { stopped: false };
+  },
+});
+
+export const applyGeneratedSessionTitle = internalMutation({
+  args: {
+    sessionId: v.id("sessions"),
+    title: v.string(),
+  },
+  returns: v.null(),
+  handler: async (ctx, args): Promise<null> => {
+    const session = await ctx.db.get("sessions", args.sessionId);
+    if (session === null) {
+      return null;
+    }
+    // Never overwrite if the user already manually renamed the session
+    if (session.title !== "New chat") {
+      return null;
+    }
+
+    const cleaned = cleanGeneratedTitle(args.title);
+    if (cleaned.length === 0) {
+      return null;
+    }
+
+    await ctx.db.patch("sessions", args.sessionId, {
+      title: cleaned,
+      updatedAt: Date.now(),
+    });
+    return null;
+  },
+});
+
+export const generateSessionTitle = internalAction({
+  args: {
+    sessionId: v.id("sessions"),
+    firstMessage: v.string(),
+  },
+  returns: v.null(),
+  handler: async (ctx, args): Promise<null> => {
+    let generatedTitle = "";
+
+    try {
+      const openRouter = new OpenRouter({
+        apiKey: env.OPENROUTER_API_KEY,
+        appTitle: "Xelma by Omyann Technologies",
+      });
+
+      const result = await openRouter.chat.send({
+        chatRequest: {
+          model: TITLE_MODEL,
+          stream: false,
+          temperature: 0.3,
+          maxTokens: 24,
+          messages: [
+            {
+              role: "system",
+              content:
+                "Generate a concise, clear chat title (2 to 5 words) summarizing the user's opening message. Return ONLY the title — no quotes, no markdown, no prefixes, and no trailing period.",
+            },
+            {
+              role: "user",
+              content: args.firstMessage,
+            },
+          ],
+        },
+      });
+
+      const rawText = extractOpenRouterText(
+        result.choices?.[0]?.message?.content
+      );
+      generatedTitle = cleanGeneratedTitle(rawText);
+    } catch (err) {
+      console.warn("[Chat] Session title generation failed:", err);
+    }
+
+    const finalTitle =
+      generatedTitle.length > 0
+        ? generatedTitle
+        : deriveSessionTitle(args.firstMessage);
+
+    await ctx.runMutation(internal.chat.applyGeneratedSessionTitle, {
+      sessionId: args.sessionId,
+      title: finalTitle,
+    });
+
+    return null;
   },
 });
 

@@ -25,10 +25,15 @@ import {
 } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 
+import {
+  ChatBubbleFloatingMenu,
+  type BubbleAnchorRect,
+  type ChatBubbleMenuTarget,
+} from "@/components/chat/ChatBubbleFloatingMenu";
 import { type ChatFeedbackValue } from "@/components/chat/ChatMessageBubble";
 import { ChatMessageList } from "@/components/chat/ChatMessageList";
 import { type AiInsightItem } from "@/components/home/AiInsightCard";
-import { ChatInputBar } from "@/components/home/ChatInputBar";
+import { ChatInputBar, type ChatInputRef } from "@/components/home/ChatInputBar";
 import { HomeHeader } from "@/components/home/HomeHeader";
 import {
   HomePeekTray,
@@ -75,7 +80,11 @@ export default function HomeScreen() {
   const [anchoredSessionKey, setAnchoredSessionKey] = useState<string | null>(
     null
   );
+  const [bubbleMenuTarget, setBubbleMenuTarget] =
+    useState<ChatBubbleMenuTarget | null>(null);
   const pendingStopLocalIdRef = useRef<string | null>(null);
+  const pendingUndoLocalIdRef = useRef<string | null>(null);
+  const chatInputRef = useRef<ChatInputRef | null>(null);
 
   const [message, setMessage] = useState("");
   const [isRecording, setIsRecording] = useState(false);
@@ -115,6 +124,22 @@ export default function HomeScreen() {
             }
           : msg
       )
+    );
+  });
+  const undoLastMessageMutation = useMutation(
+    api.chat.undoLastMessage
+  ).withOptimisticUpdate((localStore, args) => {
+    if (!activeSessionId) return;
+    const current = localStore.getQuery(api.chat.listBySession, {
+      sessionId: activeSessionId,
+    });
+    if (!current) return;
+    const targetIdx = current.findIndex((msg) => msg._id === args.userChatId);
+    if (targetIdx === -1) return;
+    localStore.setQuery(
+      api.chat.listBySession,
+      { sessionId: activeSessionId },
+      current.slice(0, targetIdx)
     );
   });
   const setFeedbackMutation = useMutation(
@@ -328,7 +353,9 @@ export default function HomeScreen() {
     setMessage("");
     setOptimisticExchange(null);
     setAnchoredSessionKey(null);
+    setBubbleMenuTarget(null);
     pendingStopLocalIdRef.current = null;
+    pendingUndoLocalIdRef.current = null;
     router.setParams({ sessionId: undefined });
   }, [dismissKeyboard]);
 
@@ -422,6 +449,21 @@ export default function HomeScreen() {
           router.setParams({ sessionId: result.sessionId });
         }
 
+        if (pendingUndoLocalIdRef.current === localId) {
+          pendingUndoLocalIdRef.current = null;
+          pendingStopLocalIdRef.current = null;
+          void undoLastMessageMutation({
+            userChatId: result.userChatId,
+          })
+            .then((undoResult) => {
+              if (undoResult.sessionDeleted) {
+                router.setParams({ sessionId: undefined });
+              }
+            })
+            .catch(() => {});
+          return;
+        }
+
         if (pendingStopLocalIdRef.current === localId) {
           pendingStopLocalIdRef.current = null;
           setStoppedSnapshots((prev) => ({
@@ -437,6 +479,9 @@ export default function HomeScreen() {
         setOptimisticExchange((prev) =>
           prev && prev.localId === localId ? null : prev
         );
+        if (pendingUndoLocalIdRef.current === localId) {
+          pendingUndoLocalIdRef.current = null;
+        }
         if (pendingStopLocalIdRef.current === localId) {
           pendingStopLocalIdRef.current = null;
         }
@@ -456,7 +501,76 @@ export default function HomeScreen() {
       isTrayExpanded,
       sendMessageMutation,
       stopGenerationMutation,
+      undoLastMessageMutation,
     ]
+  );
+
+  const handleLongPressUserMessage = useCallback(
+    (msg: Doc<"chats">, rect: BubbleAnchorRect, canUndo: boolean) => {
+      dismissKeyboard();
+      setBubbleMenuTarget({
+        chatId: msg._id,
+        content: msg.content,
+        canUndo,
+        rect,
+      });
+    },
+    [dismissKeyboard]
+  );
+
+  const handleUndoMessage = useCallback(
+    (userChatId: Id<"chats">, content: string) => {
+      setMessage(content);
+      setAnchoredSessionKey(null);
+
+      setTimeout(() => {
+        chatInputRef.current?.focus();
+      }, 140);
+
+      const isOptimisticUser =
+        activeOptimistic !== null &&
+        userChatId === activeOptimistic.userMessage._id;
+
+      if (isOptimisticUser) {
+        const targetLocalId = activeOptimistic.localId;
+        const resolvedUserId = activeOptimistic.resolvedUserChatId;
+        setOptimisticExchange((prev) =>
+          prev && prev.localId === targetLocalId ? null : prev
+        );
+
+        if (resolvedUserId) {
+          void undoLastMessageMutation({ userChatId: resolvedUserId })
+            .then((undoResult) => {
+              if (undoResult.sessionDeleted) {
+                router.setParams({ sessionId: undefined });
+              }
+            })
+            .catch(() => {
+              Alert.alert(
+                "Undo failed",
+                "Could not undo that message. Please try again."
+              );
+            });
+        } else {
+          pendingUndoLocalIdRef.current = targetLocalId;
+        }
+        return;
+      }
+
+      void undoLastMessageMutation({ userChatId })
+        .then((undoResult) => {
+          if (undoResult.sessionDeleted) {
+            router.setParams({ sessionId: undefined });
+          }
+        })
+        .catch(() => {
+          Alert.alert(
+            "Undo failed",
+            "Could not undo that message. Please try again."
+          );
+        });
+    },
+    [activeOptimistic, undoLastMessageMutation]
   );
 
   const handleStopGeneration = useCallback(() => {
@@ -546,10 +660,11 @@ export default function HomeScreen() {
   const greetingName = currentUser?.displayName ?? currentUser?.name;
 
   return (
-    <SafeAreaView
-      edges={["top", "bottom"]}
-      style={[styles.safeArea, { backgroundColor: colors.background }]}
-    >
+    <View style={[styles.safeArea, { backgroundColor: colors.background }]}>
+      <SafeAreaView
+        edges={["top", "bottom"]}
+        style={[styles.safeArea, { backgroundColor: colors.background }]}
+      >
       <Pressable
         accessible={false}
         onPress={dismissKeyboard}
@@ -580,6 +695,7 @@ export default function HomeScreen() {
                 messages={displayedMessages}
                 onRetry={handleRetryMessage}
                 onFeedback={handleFeedbackMessage}
+                onLongPressUserMessage={handleLongPressUserMessage}
                 onDismissKeyboard={dismissKeyboard}
                 bottomPadding={24}
                 keyboardInset={keyboardInset}
@@ -635,6 +751,7 @@ export default function HomeScreen() {
         ]}
       >
         <ChatInputBar
+          inputRef={chatInputRef}
           value={message}
           onChangeText={(text) => {
             if (isRecording && text.length > 0) {
@@ -653,7 +770,14 @@ export default function HomeScreen() {
           isGenerating={isGenerating}
         />
       </Animated.View>
-    </SafeAreaView>
+      </SafeAreaView>
+
+      <ChatBubbleFloatingMenu
+        target={bubbleMenuTarget}
+        onClose={() => setBubbleMenuTarget(null)}
+        onUndo={handleUndoMessage}
+      />
+    </View>
   );
 }
 

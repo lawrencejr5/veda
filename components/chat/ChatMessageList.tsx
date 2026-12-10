@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, StyleSheet, View } from "react-native";
 
+import { type BubbleAnchorRect } from "@/components/chat/ChatBubbleFloatingMenu";
 import {
   ChatMessageBubble,
   type ChatFeedbackValue,
@@ -16,6 +17,11 @@ type ChatMessageListProps = {
   messages: Doc<"chats">[];
   onRetry?: (assistantChatId: Id<"chats">) => void;
   onFeedback?: (assistantChatId: Id<"chats">, feedback: ChatFeedbackValue) => void;
+  onLongPressUserMessage?: (
+    message: Doc<"chats">,
+    rect: BubbleAnchorRect,
+    canUndo: boolean
+  ) => void;
   onDismissKeyboard?: () => void;
   bottomPadding?: number;
   keyboardInset?: number;
@@ -35,6 +41,7 @@ export function ChatMessageList({
   messages,
   onRetry,
   onFeedback,
+  onLongPressUserMessage,
   onDismissKeyboard,
   bottomPadding = 24,
   keyboardInset = 0,
@@ -198,6 +205,12 @@ export function ChatMessageList({
               onRetry={onRetry}
               onFeedback={onFeedback}
               onPressSources={handlePressSources}
+              onLongPressUserMessage={
+                item.role === "user" && onLongPressUserMessage
+                  ? (msg, rect) =>
+                      onLongPressUserMessage(msg, rect, isLastUser)
+                  : undefined
+              }
             />
           );
 

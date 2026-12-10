@@ -1,9 +1,12 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Haptics from 'expo-haptics';
+import type { ComponentRef, RefObject } from 'react';
 import { Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
 
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
+
+export type ChatInputRef = ComponentRef<typeof TextInput>;
 
 type ChatInputBarProps = {
   value: string;
@@ -15,6 +18,7 @@ type ChatInputBarProps = {
   onBlur?: () => void;
   isRecording?: boolean;
   isGenerating?: boolean;
+  inputRef?: RefObject<ChatInputRef | null>;
 };
 
 export function ChatInputBar({
@@ -27,6 +31,7 @@ export function ChatInputBar({
   onBlur,
   isRecording = false,
   isGenerating = false,
+  inputRef,
 }: ChatInputBarProps) {
   const colorScheme = useColorScheme();
   const colors = Colors[colorScheme];
@@ -63,6 +68,7 @@ export function ChatInputBar({
       ]}
     >
       <TextInput
+        ref={inputRef}
         value={value}
         onChangeText={onChangeText}
         onFocus={onFocus}

@@ -1,7 +1,14 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import * as Haptics from "expo-haptics";
 import LottieView from "lottie-react-native";
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type ComponentRef,
+  Fragment,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   Image,
   Platform,
@@ -19,6 +26,7 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 
+import { type BubbleAnchorRect } from "@/components/chat/ChatBubbleFloatingMenu";
 import {
   ChatSourcesPill,
   type ChatSource,
@@ -40,6 +48,10 @@ type ChatMessageBubbleProps = {
   onFeedback?: (
     assistantChatId: Id<"chats">,
     feedback: ChatFeedbackValue,
+  ) => void;
+  onLongPressUserMessage?: (
+    message: Doc<"chats">,
+    rect: BubbleAnchorRect,
   ) => void;
 };
 
@@ -329,11 +341,13 @@ export function ChatMessageBubble({
   onRetry,
   onPressSources,
   onFeedback,
+  onLongPressUserMessage,
 }: ChatMessageBubbleProps) {
   const colorScheme = useColorScheme();
   const colors = Colors[colorScheme];
   const [copied, setCopied] = useState(false);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const userBubbleRef = useRef<ComponentRef<typeof View>>(null);
 
   useEffect(() => {
     return () => {
@@ -385,18 +399,36 @@ export function ChatMessageBubble({
   if (message.role === "user") {
     return (
       <View style={styles.userRow}>
-        <View
-          style={[
-            styles.userBubble,
-            {
-              backgroundColor: colors.surfaceMuted,
-              shadowColor: colors.shadow,
-            },
-          ]}
-        >
-          <Text selectable style={[styles.userText, { color: colors.text }]}>
-            {message.content}
-          </Text>
+        <View ref={userBubbleRef} collapsable={false}>
+          <Pressable
+            delayLongPress={280}
+            onLongPress={() => {
+              if (!onLongPressUserMessage) return;
+              if (Platform.OS !== "web") {
+                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+              }
+              userBubbleRef.current?.measureInWindow((x, y, width, height) => {
+                if (width > 0 && height > 0) {
+                  onLongPressUserMessage(message, { x, y, width, height });
+                }
+              });
+            }}
+            style={({ pressed }) => [
+              styles.userBubble,
+              {
+                backgroundColor: colors.surfaceMuted,
+                shadowColor: colors.shadow,
+                opacity: pressed && onLongPressUserMessage ? 0.85 : 1,
+                transform: [
+                  { scale: pressed && onLongPressUserMessage ? 0.98 : 1 },
+                ],
+              },
+            ]}
+          >
+            <Text style={[styles.userText, { color: colors.text }]}>
+              {message.content}
+            </Text>
+          </Pressable>
         </View>
       </View>
     );
