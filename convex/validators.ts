@@ -68,6 +68,7 @@ export const chatStatusValidator = v.union(
   v.literal("searching"),
   v.literal("streaming"),
   v.literal("complete"),
+  v.literal("stopped"),
   v.literal("error")
 );
 

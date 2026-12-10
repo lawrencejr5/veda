@@ -403,6 +403,7 @@ export function ChatMessageBubble({
   }
 
   const isSearching = message.status === "searching";
+  const isStopped = message.status === "stopped";
   const isLoading =
     message.status === "pending" ||
     isSearching ||
@@ -410,6 +411,7 @@ export function ChatMessageBubble({
   const isStreaming =
     message.status === "streaming" && message.content.trim().length > 0;
   const isError = message.status === "error";
+  const hasContent = message.content.trim().length > 0;
 
   // Before any response text arrives, show the loading animation (no header).
   // When searching the web, show pulsing "Searching the web" followed by a
@@ -493,13 +495,29 @@ export function ChatMessageBubble({
         </View>
       ) : (
         <>
-          <FormattedAssistantText
-            content={message.content}
-            colors={colors}
-            isStreaming={isStreaming}
-            lottieColorFilters={lottieColorFilters}
-          />
-          {!isStreaming && message.content.trim().length > 0 && (
+          {hasContent && (
+            <FormattedAssistantText
+              content={message.content}
+              colors={colors}
+              isStreaming={isStreaming}
+              lottieColorFilters={lottieColorFilters}
+            />
+          )}
+          {isStopped && (
+            <View style={styles.stoppedNoteRow}>
+              <Ionicons
+                name="stop-circle-outline"
+                size={14}
+                color={colors.textMuted}
+              />
+              <Text
+                style={[styles.stoppedNoteText, { color: colors.textMuted }]}
+              >
+                Generation stopped
+              </Text>
+            </View>
+          )}
+          {!isStreaming && hasContent && (
             <View style={styles.assistantFooter}>
               <View style={styles.footerLeft}>
                 {message.sources && message.sources.length > 0 && (
@@ -769,6 +787,17 @@ const styles = StyleSheet.create({
   retryText: {
     fontFamily: "font-semibold",
     fontSize: 13,
+  },
+  stoppedNoteRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    marginTop: 2,
+  },
+  stoppedNoteText: {
+    fontFamily: "font-medium",
+    fontSize: 12.5,
+    letterSpacing: -0.1,
   },
   assistantFooter: {
     flexDirection: "row",

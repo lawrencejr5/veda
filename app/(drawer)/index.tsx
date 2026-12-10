@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from "convex/react";
 import { router, useLocalSearchParams } from "expo-router";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Alert,
   Keyboard,
@@ -40,7 +40,17 @@ import { VedaHeroCenter } from "@/components/home/VedaHeroCenter";
 import { useColorScheme } from "@/components/useColorScheme";
 import Colors from "@/constants/Colors";
 import { api } from "@/convex/_generated/api";
-import type { Id } from "@/convex/_generated/dataModel";
+import type { Doc, Id } from "@/convex/_generated/dataModel";
+
+type OptimisticExchange = {
+  localId: string;
+  targetSessionId: Id<"sessions"> | null;
+  resolvedSessionId?: Id<"sessions">;
+  resolvedUserChatId?: Id<"chats">;
+  resolvedAssistantChatId?: Id<"chats">;
+  userMessage: Doc<"chats">;
+  assistantMessage: Doc<"chats">;
+};
 
 const HERO_REST_PADDING = PEEK_TRAY_HEIGHT + 8;
 // Keyboard offset (px) at which the "keyboard open" visuals are fully applied.
@@ -57,7 +67,15 @@ export default function HomeScreen() {
     typeof params.sessionId === "string" && params.sessionId.length > 0
       ? (params.sessionId as Id<"sessions">)
       : null;
-  const [isStartingChat, setIsStartingChat] = useState(false);
+  const [optimisticExchange, setOptimisticExchange] =
+    useState<OptimisticExchange | null>(null);
+  const [stoppedSnapshots, setStoppedSnapshots] = useState<
+    Record<string, string>
+  >({});
+  const [anchoredSessionKey, setAnchoredSessionKey] = useState<string | null>(
+    null
+  );
+  const pendingStopLocalIdRef = useRef<string | null>(null);
 
   const [message, setMessage] = useState("");
   const [isRecording, setIsRecording] = useState(false);
@@ -75,6 +93,30 @@ export default function HomeScreen() {
   );
   const sendMessageMutation = useMutation(api.chat.sendMessage);
   const retryMessageMutation = useMutation(api.chat.retryMessage);
+  const stopGenerationMutation = useMutation(
+    api.chat.stopGeneration
+  ).withOptimisticUpdate((localStore, args) => {
+    if (!activeSessionId) return;
+    const current = localStore.getQuery(api.chat.listBySession, {
+      sessionId: activeSessionId,
+    });
+    if (!current) return;
+    localStore.setQuery(
+      api.chat.listBySession,
+      { sessionId: activeSessionId },
+      current.map((msg) =>
+        msg._id === args.assistantChatId &&
+        msg.status !== "error" &&
+        msg.status !== "stopped"
+          ? {
+              ...msg,
+              status: "stopped" as const,
+              ...(args.content !== undefined ? { content: args.content } : {}),
+            }
+          : msg
+      )
+    );
+  });
   const setFeedbackMutation = useMutation(
     api.chat.setFeedback
   ).withOptimisticUpdate((localStore, args) => {
@@ -98,7 +140,64 @@ export default function HomeScreen() {
     );
   });
 
-  const isChatting = activeSessionId !== null || isStartingChat;
+  const activeOptimistic = useMemo(() => {
+    if (!optimisticExchange) return null;
+    const matchesSession =
+      optimisticExchange.targetSessionId === activeSessionId ||
+      (optimisticExchange.resolvedSessionId !== undefined &&
+        optimisticExchange.resolvedSessionId === activeSessionId);
+    if (!matchesSession) return null;
+
+    if (
+      optimisticExchange.resolvedUserChatId &&
+      messages?.some((m) => m._id === optimisticExchange.resolvedUserChatId)
+    ) {
+      return null;
+    }
+    return optimisticExchange;
+  }, [optimisticExchange, activeSessionId, messages]);
+
+  const displayedMessages = useMemo<Doc<"chats">[]>(() => {
+    const live = (messages ?? []).map((msg) => {
+      const frozenContent = stoppedSnapshots[msg._id];
+      if (frozenContent !== undefined) {
+        return {
+          ...msg,
+          status: "stopped" as const,
+          content: frozenContent,
+        };
+      }
+      return msg;
+    });
+    if (!activeOptimistic) return live;
+    return [
+      ...live,
+      activeOptimistic.userMessage,
+      activeOptimistic.assistantMessage,
+    ];
+  }, [messages, activeOptimistic, stoppedSnapshots]);
+
+  const anchorLatestTurn =
+    anchoredSessionKey !== null &&
+    anchoredSessionKey === (activeSessionId ?? "new");
+
+  const activeGeneratingMessage = useMemo<Doc<"chats"> | null>(() => {
+    for (let i = displayedMessages.length - 1; i >= 0; i--) {
+      const msg = displayedMessages[i];
+      if (
+        msg.role === "assistant" &&
+        (msg.status === "pending" ||
+          msg.status === "searching" ||
+          msg.status === "streaming")
+      ) {
+        return msg;
+      }
+    }
+    return null;
+  }, [displayedMessages]);
+
+  const isGenerating = activeGeneratingMessage !== null;
+  const isChatting = activeSessionId !== null || activeOptimistic !== null;
 
   const expandProgress = useSharedValue(0);
 
@@ -227,7 +326,9 @@ export default function HomeScreen() {
   const handleNewChat = useCallback(() => {
     dismissKeyboard();
     setMessage("");
-    setIsStartingChat(false);
+    setOptimisticExchange(null);
+    setAnchoredSessionKey(null);
+    pendingStopLocalIdRef.current = null;
     router.setParams({ sessionId: undefined });
   }, [dismissKeyboard]);
 
@@ -253,17 +354,51 @@ export default function HomeScreen() {
       const trimmed = text.trim();
       if (!trimmed) return;
 
+      dismissKeyboard();
       setMessage("");
       setIsRecording(false);
-      setScrollToEndTrigger((n) => n + 1);
       if (isTrayExpanded) {
         collapseTray();
       }
 
+      const now = Date.now();
+      const localId = `${now}-${Math.random().toString(36).slice(2, 8)}`;
+      const sessionPlaceholder =
+        activeSessionId ?? (`optimistic-session-${localId}` as Id<"sessions">);
+      const userPlaceholder =
+        currentUser?._id ?? (`optimistic-user-id` as Id<"users">);
+
+      const newOptimistic: OptimisticExchange = {
+        localId,
+        targetSessionId: activeSessionId,
+        userMessage: {
+          _id: `optimistic-user-${localId}` as Id<"chats">,
+          _creationTime: now,
+          sessionId: sessionPlaceholder,
+          userId: userPlaceholder,
+          role: "user",
+          content: trimmed,
+          inputMode: "text",
+          status: "complete",
+        },
+        assistantMessage: {
+          _id: `optimistic-assistant-${localId}` as Id<"chats">,
+          _creationTime: now + 1,
+          sessionId: sessionPlaceholder,
+          userId: userPlaceholder,
+          role: "assistant",
+          content: "",
+          inputMode: "text",
+          status: "pending",
+        },
+      };
+
+      pendingStopLocalIdRef.current = null;
+      setOptimisticExchange(newOptimistic);
+      setAnchoredSessionKey(activeSessionId ?? "new");
+      setScrollToEndTrigger((n) => n + 1);
+
       const creatingNew = activeSessionId === null;
-      if (creatingNew) {
-        setIsStartingChat(true);
-      }
 
       try {
         const result = await sendMessageMutation({
@@ -271,25 +406,108 @@ export default function HomeScreen() {
           content: trimmed,
         });
 
+        setOptimisticExchange((prev) =>
+          prev && prev.localId === localId
+            ? {
+                ...prev,
+                resolvedSessionId: result.sessionId,
+                resolvedUserChatId: result.userChatId,
+                resolvedAssistantChatId: result.assistantChatId,
+              }
+            : prev
+        );
+
         if (creatingNew || result.sessionId !== activeSessionId) {
+          setAnchoredSessionKey(result.sessionId);
           router.setParams({ sessionId: result.sessionId });
         }
-      } catch (err) {
-        setMessage(trimmed);
-        if (creatingNew) {
-          setIsStartingChat(false);
+
+        if (pendingStopLocalIdRef.current === localId) {
+          pendingStopLocalIdRef.current = null;
+          setStoppedSnapshots((prev) => ({
+            ...prev,
+            [result.assistantChatId]: "",
+          }));
+          void stopGenerationMutation({
+            assistantChatId: result.assistantChatId,
+            content: "",
+          }).catch(() => {});
         }
+      } catch (err) {
+        setOptimisticExchange((prev) =>
+          prev && prev.localId === localId ? null : prev
+        );
+        if (pendingStopLocalIdRef.current === localId) {
+          pendingStopLocalIdRef.current = null;
+        }
+        setMessage(trimmed);
         const detail =
           err instanceof Error
             ? err.message
             : "Could not send message. Please try again.";
         Alert.alert("Message failed", detail);
-      } finally {
-        setIsStartingChat(false);
       }
     },
-    [activeSessionId, collapseTray, isTrayExpanded, sendMessageMutation]
+    [
+      activeSessionId,
+      collapseTray,
+      currentUser?._id,
+      dismissKeyboard,
+      isTrayExpanded,
+      sendMessageMutation,
+      stopGenerationMutation,
+    ]
   );
+
+  const handleStopGeneration = useCallback(() => {
+    if (!activeGeneratingMessage) return;
+
+    const frozenContent = activeGeneratingMessage.content;
+    const isOptimisticAssistant =
+      activeOptimistic !== null &&
+      activeGeneratingMessage._id === activeOptimistic.assistantMessage._id;
+
+    if (isOptimisticAssistant) {
+      const targetLocalId = activeOptimistic.localId;
+      setOptimisticExchange((prev) =>
+        prev && prev.localId === targetLocalId
+          ? {
+              ...prev,
+              assistantMessage: {
+                ...prev.assistantMessage,
+                status: "stopped",
+                content: frozenContent,
+              },
+            }
+          : prev
+      );
+
+      if (activeOptimistic.resolvedAssistantChatId) {
+        const resolvedId = activeOptimistic.resolvedAssistantChatId;
+        setStoppedSnapshots((prev) => ({
+          ...prev,
+          [resolvedId]: frozenContent,
+        }));
+        void stopGenerationMutation({
+          assistantChatId: resolvedId,
+          content: frozenContent,
+        }).catch(() => {});
+      } else {
+        pendingStopLocalIdRef.current = targetLocalId;
+      }
+      return;
+    }
+
+    const targetChatId = activeGeneratingMessage._id;
+    setStoppedSnapshots((prev) => ({
+      ...prev,
+      [targetChatId]: frozenContent,
+    }));
+    void stopGenerationMutation({
+      assistantChatId: targetChatId,
+      content: frozenContent,
+    }).catch(() => {});
+  }, [activeGeneratingMessage, activeOptimistic, stopGenerationMutation]);
 
   const handleRetryMessage = useCallback(
     (assistantChatId: Id<"chats">) => {
@@ -359,13 +577,15 @@ export default function HomeScreen() {
           {isChatting ? (
             <View key="chat-stage" style={styles.flex}>
               <ChatMessageList
-                messages={messages ?? []}
+                messages={displayedMessages}
                 onRetry={handleRetryMessage}
                 onFeedback={handleFeedbackMessage}
                 onDismissKeyboard={dismissKeyboard}
                 bottomPadding={24}
                 keyboardInset={keyboardInset}
                 isKeyboardOpen={isKeyboardOpen}
+                isInputFocused={isInputFocused}
+                anchorLatestTurn={anchorLatestTurn}
                 scrollToEndTrigger={scrollToEndTrigger}
               />
             </View>
@@ -428,7 +648,9 @@ export default function HomeScreen() {
             void handleSend(text);
           }}
           onPressVoice={handlePressVoice}
+          onStop={handleStopGeneration}
           isRecording={isRecording}
+          isGenerating={isGenerating}
         />
       </Animated.View>
     </SafeAreaView>

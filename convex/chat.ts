@@ -328,6 +328,56 @@ export const setFeedback = mutation({
   },
 });
 
+export const stopGeneration = mutation({
+  args: {
+    assistantChatId: v.id("chats"),
+    content: v.optional(v.string()),
+  },
+  returns: v.null(),
+  handler: async (ctx, args): Promise<null> => {
+    const userId = await getAuthUserId(ctx);
+    if (userId === null) {
+      throw new ConvexError("You must be signed in to stop generation.");
+    }
+
+    const message = await ctx.db.get("chats", args.assistantChatId);
+    if (
+      message === null ||
+      message.userId !== userId ||
+      message.role !== "assistant"
+    ) {
+      return null;
+    }
+
+    if (message.status !== "error" && message.status !== "stopped") {
+      const frozenContent =
+        args.content !== undefined &&
+        args.content.length <= message.content.length
+          ? args.content
+          : message.content;
+
+      await ctx.db.patch("chats", args.assistantChatId, {
+        status: "stopped",
+        content: frozenContent,
+      });
+
+      if (frozenContent.trim().length > 0) {
+        const session = await ctx.db.get("sessions", message.sessionId);
+        if (session !== null) {
+          const now = Date.now();
+          await ctx.db.patch("sessions", message.sessionId, {
+            lastMessagePreview: buildPreview(frozenContent),
+            lastMessageAt: now,
+            updatedAt: now,
+          });
+        }
+      }
+    }
+
+    return null;
+  },
+});
+
 export const retryMessage = mutation({
   args: {
     assistantChatId: v.id("chats"),
@@ -412,6 +462,17 @@ export const getGenerationContext = internalQuery({
   },
 });
 
+export const isAssistantStopped = internalQuery({
+  args: {
+    assistantChatId: v.id("chats"),
+  },
+  returns: v.boolean(),
+  handler: async (ctx, args): Promise<boolean> => {
+    const existing = await ctx.db.get("chats", args.assistantChatId);
+    return existing === null || existing.status === "stopped";
+  },
+});
+
 export const updateAssistantMessage = internalMutation({
   args: {
     sessionId: v.id("sessions"),
@@ -429,12 +490,12 @@ export const updateAssistantMessage = internalMutation({
       })
     ),
   },
-  returns: v.null(),
-  handler: async (ctx, args): Promise<null> => {
+  returns: v.object({ stopped: v.boolean() }),
+  handler: async (ctx, args): Promise<{ stopped: boolean }> => {
     const existing = await ctx.db.get("chats", args.assistantChatId);
-    if (existing === null) {
-      // Session may have been deleted while streaming
-      return null;
+    if (existing === null || existing.status === "stopped") {
+      // Session was deleted or user stopped generation while streaming
+      return { stopped: true };
     }
 
     await ctx.db.patch("chats", args.assistantChatId, {
@@ -458,7 +519,7 @@ export const updateAssistantMessage = internalMutation({
       }
     }
 
-    return null;
+    return { stopped: false };
   },
 });
 
@@ -470,7 +531,16 @@ export const generateReply = internalAction({
   },
   returns: v.null(),
   handler: async (ctx, args): Promise<null> => {
+    const checkStopped = async () =>
+      await ctx.runQuery(internal.chat.isAssistantStopped, {
+        assistantChatId: args.assistantChatId,
+      });
+
     try {
+      if (await checkStopped()) {
+        return null;
+      }
+
       const context: GenerationContext = await ctx.runQuery(
         internal.chat.getGenerationContext,
         args
@@ -501,13 +571,23 @@ export const generateReply = internalAction({
           recentHistorySummary || undefined
         );
 
+        if (await checkStopped()) {
+          return null;
+        }
+
         if (intent === "SEARCH") {
-          await ctx.runMutation(internal.chat.updateAssistantMessage, {
-            sessionId: args.sessionId,
-            assistantChatId: args.assistantChatId,
-            content: "",
-            status: "searching",
-          });
+          const searchState = await ctx.runMutation(
+            internal.chat.updateAssistantMessage,
+            {
+              sessionId: args.sessionId,
+              assistantChatId: args.assistantChatId,
+              content: "",
+              status: "searching",
+            }
+          );
+          if (searchState.stopped) {
+            return null;
+          }
 
           try {
             const searchResult = (await ctx.runAction(internal.brave.search, {
@@ -524,6 +604,10 @@ export const generateReply = internalAction({
               "[Chat] Brave search failed, falling back to normal chat:",
               searchErr
             );
+          }
+
+          if (await checkStopped()) {
+            return null;
           }
         }
       }
@@ -545,6 +629,10 @@ export const generateReply = internalAction({
               },
             ]
           : context.history;
+
+      if (await checkStopped()) {
+        return null;
+      }
 
       const stream = await openRouter.chat.send({
         chatRequest: {
@@ -591,13 +679,19 @@ export const generateReply = internalAction({
             fullText.length - lastFlushedLength >= STREAM_FLUSH_CHAR_DELTA;
 
           if (shouldFlush) {
-            await ctx.runMutation(internal.chat.updateAssistantMessage, {
-              sessionId: args.sessionId,
-              assistantChatId: args.assistantChatId,
-              content: fullText,
-              status: "streaming",
-              model: resolvedModel,
-            });
+            const flushResult = await ctx.runMutation(
+              internal.chat.updateAssistantMessage,
+              {
+                sessionId: args.sessionId,
+                assistantChatId: args.assistantChatId,
+                content: fullText,
+                status: "streaming",
+                model: resolvedModel,
+              }
+            );
+            if (flushResult.stopped) {
+              return null;
+            }
             lastFlushedLength = fullText.length;
             lastFlushTime = now;
           }
@@ -619,6 +713,10 @@ export const generateReply = internalAction({
         tokenUsage,
       });
     } catch (err) {
+      if (await checkStopped()) {
+        return null;
+      }
+
       const rawMessage =
         err instanceof Error ? err.message : "Unexpected error occurred.";
       console.error("Xelma generateReply error:", rawMessage);

@@ -10,9 +10,11 @@ type ChatInputBarProps = {
   onChangeText: (text: string) => void;
   onSend: (message: string) => void;
   onPressVoice: () => void;
+  onStop?: () => void;
   onFocus?: () => void;
   onBlur?: () => void;
   isRecording?: boolean;
+  isGenerating?: boolean;
 };
 
 export function ChatInputBar({
@@ -20,9 +22,11 @@ export function ChatInputBar({
   onChangeText,
   onSend,
   onPressVoice,
+  onStop,
   onFocus,
   onBlur,
   isRecording = false,
+  isGenerating = false,
 }: ChatInputBarProps) {
   const colorScheme = useColorScheme();
   const colors = Colors[colorScheme];
@@ -32,13 +36,15 @@ export function ChatInputBar({
   const handleActionPress = () => {
     if (Platform.OS !== 'web') {
       Haptics.impactAsync(
-        hasText
+        isGenerating || hasText
           ? Haptics.ImpactFeedbackStyle.Medium
           : Haptics.ImpactFeedbackStyle.Light
       );
     }
 
-    if (hasText) {
+    if (isGenerating) {
+      onStop?.();
+    } else if (hasText) {
       onSend(value.trim());
     } else {
       onPressVoice();
@@ -72,40 +78,48 @@ export function ChatInputBar({
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={
-          hasText
-            ? 'Send message'
-            : isRecording
-              ? 'Stop voice recording'
-              : 'Start voice recording'
+          isGenerating
+            ? 'Stop generating response'
+            : hasText
+              ? 'Send message'
+              : isRecording
+                ? 'Stop voice recording'
+                : 'Start voice recording'
         }
         onPress={handleActionPress}
         style={({ pressed }) => [
           styles.actionButton,
           {
-            backgroundColor: hasText
-              ? colors.primary
-              : isRecording
-                ? colors.error
-                : colors.accent,
+            backgroundColor: isGenerating
+              ? colors.accent
+              : hasText
+                ? colors.primary
+                : isRecording
+                  ? colors.error
+                  : colors.accent,
             transform: [{ scale: pressed ? 0.93 : 1 }],
           },
         ]}
       >
         <Ionicons
           name={
-            hasText
-              ? 'arrow-up'
-              : isRecording
-                ? 'stop'
-                : 'mic'
+            isGenerating
+              ? 'stop'
+              : hasText
+                ? 'arrow-up'
+                : isRecording
+                  ? 'stop'
+                  : 'mic'
           }
-          size={hasText ? 20 : 19}
+          size={isGenerating ? 16 : hasText ? 20 : 19}
           color={
-            hasText
-              ? colors.onPrimary
-              : isRecording
+            isGenerating
+              ? colors.onAccent
+              : hasText
                 ? colors.onPrimary
-                : colors.onAccent
+                : isRecording
+                  ? colors.onPrimary
+                  : colors.onAccent
           }
         />
       </Pressable>
