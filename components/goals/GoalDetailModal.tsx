@@ -33,6 +33,7 @@ type GoalDetailModalProps = {
   originRect: GoalRect | null;
   onClose: () => void;
   onToggleMilestone: (goalId: string, milestoneId: string) => void;
+  onEditGoal?: (goal: GoalItem) => void;
   onDeleteGoal: (goalId: string) => void;
 };
 
@@ -41,6 +42,7 @@ export function GoalDetailModal({
   originRect,
   onClose,
   onToggleMilestone,
+  onEditGoal,
   onDeleteGoal,
 }: GoalDetailModalProps) {
   const colorScheme = useColorScheme();
@@ -267,27 +269,60 @@ export function GoalDetailModal({
             <View
               style={[styles.footer, { borderTopColor: colors.divider }]}
             >
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Delete goal"
-                onPress={handleDelete}
-                style={({ pressed }) => [
-                  styles.deleteBtn,
-                  {
-                    backgroundColor: colors.background,
-                    opacity: pressed ? 0.78 : 1,
-                  },
-                ]}
-              >
-                <Ionicons
-                  name="trash-outline"
-                  size={16}
-                  color={colors.error}
-                />
-                <Text style={[styles.deleteText, { color: colors.error }]}>
-                  Delete
-                </Text>
-              </Pressable>
+              <View style={styles.footerLeft}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Delete goal"
+                  onPress={handleDelete}
+                  style={({ pressed }) => [
+                    styles.deleteBtn,
+                    {
+                      backgroundColor: colors.background,
+                      opacity: pressed ? 0.78 : 1,
+                    },
+                  ]}
+                >
+                  <Ionicons
+                    name="trash-outline"
+                    size={16}
+                    color={colors.error}
+                  />
+                  <Text style={[styles.deleteText, { color: colors.error }]}>
+                    Delete
+                  </Text>
+                </Pressable>
+
+                {onEditGoal && (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Edit goal"
+                    onPress={() => {
+                      haptic();
+                      const currentGoal = goal;
+                      onClose();
+                      setTimeout(() => {
+                        onEditGoal(currentGoal);
+                      }, 160);
+                    }}
+                    style={({ pressed }) => [
+                      styles.deleteBtn,
+                      {
+                        backgroundColor: colors.background,
+                        opacity: pressed ? 0.78 : 1,
+                      },
+                    ]}
+                  >
+                    <Ionicons
+                      name="create-outline"
+                      size={16}
+                      color={colors.text}
+                    />
+                    <Text style={[styles.deleteText, { color: colors.text }]}>
+                      Edit
+                    </Text>
+                  </Pressable>
+                )}
+              </View>
 
               <Pressable
                 accessibilityRole="button"
@@ -384,6 +419,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingVertical: 14,
     borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  footerLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
   deleteBtn: {
     flexDirection: 'row',

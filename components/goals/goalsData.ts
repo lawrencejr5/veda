@@ -1,4 +1,5 @@
 import { addDays, fromDateKey, toDateKey } from '@/components/schedules/scheduleData';
+import type { Doc } from '@/convex/_generated/dataModel';
 
 export type GoalCategory = 'Career' | 'Health' | 'Personal' | 'Finance';
 
@@ -18,6 +19,25 @@ export type GoalItem = {
   targetDateKey: string; // YYYY-MM-DD
   milestones: GoalMilestone[];
 };
+
+export type ConvexHydratedGoal = Doc<'goals'> & {
+  subgoals: Doc<'subgoals'>[];
+};
+
+export function mapConvexGoalToGoalItem(goal: ConvexHydratedGoal): GoalItem {
+  return {
+    id: goal._id,
+    title: goal.title,
+    description: goal.description ?? '',
+    category: goal.category,
+    targetDateKey: goal.targetDateKey,
+    milestones: goal.subgoals.map((s) => ({
+      id: s._id,
+      title: s.title,
+      done: s.done,
+    })),
+  };
+}
 
 export const GOAL_FILTERS: GoalFilter[] = ['All', 'Active', 'Completed'];
 

@@ -213,6 +213,7 @@ export default function HomeScreen() {
         msg.role === "assistant" &&
         (msg.status === "pending" ||
           msg.status === "searching" ||
+          msg.status === "planning_goal" ||
           msg.status === "streaming")
       ) {
         return msg;

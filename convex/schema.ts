@@ -5,6 +5,7 @@ import {
   authProviderValidator,
   calendarSyncProviderValidator,
   chatFeedbackValidator,
+  chatGoalActionValidator,
   chatInputModeValidator,
   chatRoleValidator,
   chatSourceValidator,
@@ -141,6 +142,7 @@ export default defineSchema({
     relatedInsightId: v.optional(v.id("insights")),
     relatedScheduleId: v.optional(v.id("schedules")),
     relatedGoalId: v.optional(v.id("goals")),
+    goalAction: v.optional(chatGoalActionValidator),
 
     // Optional web search sources attached to search-backed assistant replies
     sources: v.optional(v.array(chatSourceValidator)),

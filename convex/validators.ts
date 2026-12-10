@@ -66,10 +66,16 @@ export const chatInputModeValidator = v.union(
 export const chatStatusValidator = v.union(
   v.literal("pending"),
   v.literal("searching"),
+  v.literal("planning_goal"),
   v.literal("streaming"),
   v.literal("complete"),
   v.literal("stopped"),
   v.literal("error")
+);
+
+export const chatGoalActionValidator = v.union(
+  v.literal("created"),
+  v.literal("updated")
 );
 
 export const chatSourceValidator = v.object({

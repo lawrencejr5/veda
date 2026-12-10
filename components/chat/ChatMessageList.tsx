@@ -14,6 +14,11 @@ import {
   type ChatSource,
   type ChatSourcesSheetRef,
 } from "@/components/chat/ChatSourcesSheet";
+import {
+  GoalEditorSheet,
+  type GoalEditorSheetRef,
+} from "@/components/goals/GoalEditorSheet";
+import { type GoalItem } from "@/components/goals/goalsData";
 import { useColorScheme } from "@/components/useColorScheme";
 import Colors from "@/constants/Colors";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
@@ -59,6 +64,7 @@ export function ChatMessageList({
   const colors = Colors[colorScheme];
   const listRef = useRef<FlatList<Doc<"chats">>>(null);
   const sourcesSheetRef = useRef<ChatSourcesSheetRef>(null);
+  const goalEditorSheetRef = useRef<GoalEditorSheetRef>(null);
   const [showScrollToBottom, setShowScrollToBottom] = useState(false);
   const [viewportHeight, setViewportHeight] = useState(0);
   const [measuredUser, setMeasuredUser] = useState<{
@@ -72,6 +78,10 @@ export function ChatMessageList({
 
   const handlePressSources = useCallback((sources: ChatSource[]) => {
     sourcesSheetRef.current?.present(sources);
+  }, []);
+
+  const handleEditGoal = useCallback((goal: GoalItem) => {
+    goalEditorSheetRef.current?.present(goal);
   }, []);
 
   const { lastUserIndex, lastAssistantIndex, lastUserId, lastAssistantId } =
@@ -236,6 +246,7 @@ export function ChatMessageList({
               onRetry={onRetry}
               onFeedback={onFeedback}
               onPressSources={handlePressSources}
+              onEditGoal={handleEditGoal}
               onLongPressUserMessage={
                 item.role === "user" && onLongPressUserMessage
                   ? (msg, rect) =>
@@ -398,6 +409,7 @@ export function ChatMessageList({
       )}
 
       <ChatSourcesSheet ref={sourcesSheetRef} />
+      <GoalEditorSheet ref={goalEditorSheetRef} />
     </View>
   );
 }

@@ -27,10 +27,12 @@ import Animated, {
 } from "react-native-reanimated";
 
 import { type BubbleAnchorRect } from "@/components/chat/ChatBubbleFloatingMenu";
+import { ChatGoalCard } from "@/components/chat/ChatGoalCard";
 import {
   ChatSourcesPill,
   type ChatSource,
 } from "@/components/chat/ChatSourcesSheet";
+import { type GoalItem } from "@/components/goals/goalsData";
 import { useColorScheme } from "@/components/useColorScheme";
 import Colors, { type ThemeColors } from "@/constants/Colors";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
@@ -49,6 +51,7 @@ type ChatMessageBubbleProps = {
     assistantChatId: Id<"chats">,
     feedback: ChatFeedbackValue,
   ) => void;
+  onEditGoal?: (goal: GoalItem) => void;
   onLongPressUserMessage?: (
     message: Doc<"chats">,
     rect: BubbleAnchorRect,
@@ -149,10 +152,12 @@ function InlineStreamingIndicator({
   );
 }
 
-function SearchingWebIndicator({
+function PulsingStatusIndicator({
+  label,
   color,
   colorFilters,
 }: {
+  label: string;
   color: string;
   colorFilters: LottieColorFilter[];
 }) {
@@ -183,7 +188,7 @@ function SearchingWebIndicator({
       <Animated.Text
         style={[styles.searchingText, { color }, textAnimatedStyle]}
       >
-        Searching the web
+        {label}
       </Animated.Text>
       <LottieView
         source={LOADING_JAB_SOURCE}
@@ -341,6 +346,7 @@ export function ChatMessageBubble({
   onRetry,
   onPressSources,
   onFeedback,
+  onEditGoal,
   onLongPressUserMessage,
 }: ChatMessageBubbleProps) {
   const colorScheme = useColorScheme();
@@ -435,10 +441,12 @@ export function ChatMessageBubble({
   }
 
   const isSearching = message.status === "searching";
+  const isPlanningGoal = message.status === "planning_goal";
   const isStopped = message.status === "stopped";
   const isLoading =
     message.status === "pending" ||
     isSearching ||
+    isPlanningGoal ||
     (message.status === "streaming" && message.content.trim().length === 0);
   const isStreaming =
     message.status === "streaming" && message.content.trim().length > 0;
@@ -446,13 +454,14 @@ export function ChatMessageBubble({
   const hasContent = message.content.trim().length > 0;
 
   // Before any response text arrives, show the loading animation (no header).
-  // When searching the web, show pulsing "Searching the web" followed by a
-  // text-sized loading animation.
+  // When searching the web or planning a goal, show a pulsing status label followed by
+  // a text-sized loading animation.
   if (isLoading) {
     return (
       <View style={styles.assistantSection}>
-        {isSearching ? (
-          <SearchingWebIndicator
+        {isSearching || isPlanningGoal ? (
+          <PulsingStatusIndicator
+            label={isPlanningGoal ? "Updating your goals" : "Searching the web"}
             color={colors.textSecondary}
             colorFilters={lottieColorFilters}
           />
@@ -533,6 +542,13 @@ export function ChatMessageBubble({
               colors={colors}
               isStreaming={isStreaming}
               lottieColorFilters={lottieColorFilters}
+            />
+          )}
+          {!isStreaming && message.relatedGoalId && (
+            <ChatGoalCard
+              goalId={message.relatedGoalId}
+              action={message.goalAction}
+              onEdit={onEditGoal}
             />
           )}
           {isStopped && (
