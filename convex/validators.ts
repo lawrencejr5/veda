@@ -70,6 +70,12 @@ export const chatStatusValidator = v.union(
   v.literal("error")
 );
 
+export const chatSourceValidator = v.object({
+  title: v.string(),
+  url: v.string(),
+  publishedDate: v.optional(v.string()),
+});
+
 export const goalCategoryValidator = v.union(
   v.literal("Career"),
   v.literal("Health"),

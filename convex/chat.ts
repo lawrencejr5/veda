@@ -12,12 +12,29 @@ import {
   mutation,
   query,
 } from "./_generated/server";
-import { chatStatusValidator, sessionSourceValidator } from "./validators";
+import {
+  chatSourceValidator,
+  chatStatusValidator,
+  sessionSourceValidator,
+} from "./validators";
 
 const XELMA_MODEL = "deepseek/deepseek-v4.1-flash";
+const INTENT_MODELS = [
+  "google/gemini-2.5-flash-lite",
+  "google/gemini-3.1-flash-lite",
+  "deepseek/deepseek-v4.1-flash",
+] as const;
 const MAX_HISTORY_MESSAGES = 24;
 const STREAM_FLUSH_INTERVAL_MS = 140;
 const STREAM_FLUSH_CHAR_DELTA = 36;
+
+type ChatIntent = "SEARCH" | "CHAT";
+
+type ChatSource = {
+  title: string;
+  url: string;
+  publishedDate?: string;
+};
 
 function deriveSessionTitle(firstMessage: string): string {
   const cleaned = firstMessage.replace(/\s+/g, " ").trim();
@@ -34,6 +51,7 @@ function buildPreview(text: string): string {
 function buildXelmaSystemPrompt(args: {
   userName?: string;
   timezone?: string;
+  isSearch?: boolean;
 }): string {
   const todayFormatted = new Date().toLocaleDateString("en-US", {
     weekday: "long",
@@ -47,7 +65,7 @@ function buildXelmaSystemPrompt(args: {
     ? `You are assisting ${args.userName}. Use their name naturally when appropriate, without overdoing it.`
     : "Address the user warmly and naturally.";
 
-  return [
+  const lines = [
     "You are Xelma, a calm, sharp, and reliable personal assistant built by Omyann Technologies.",
     "",
     "Identity & Values:",
@@ -61,6 +79,7 @@ function buildXelmaSystemPrompt(args: {
     "- Drafting crisp, thoughtful emails, messages, and replies.",
     "- Summarizing complex notes, meetings, and ideas into clear next actions.",
     "- Brainstorming and problem-solving with calm precision.",
+    "- Answering real-time or factual questions clearly using live web search when provided.",
     "",
     "Style & Tone:",
     "- Be warm, grounded, concise, and genuinely useful—never robotic, preachy, or overly verbose.",
@@ -69,7 +88,85 @@ function buildXelmaSystemPrompt(args: {
     "- Be honest about what you can and cannot see: do not fabricate calendar events, emails, or external account data that the user has not shared in this conversation.",
     "",
     `Context: Today is ${todayFormatted}. ${userContext}`,
-  ].join("\n");
+  ];
+
+  if (args.isSearch) {
+    lines.push(
+      "",
+      "Web Search Grounding:",
+      "- Live web search results are provided in the user's message.",
+      "- Answer concisely and accurately based on the verified search results.",
+      "- If the search results do not fully confirm a detail, be transparent about what is missing instead of guessing.",
+      "- Do NOT paste raw URLs or markdown link lists in your reply—the app automatically displays clickable source icons beneath your response."
+    );
+  }
+
+  return lines.join("\n");
+}
+
+function extractOpenRouterText(content: unknown): string {
+  if (typeof content === "string") return content.trim();
+  if (Array.isArray(content)) {
+    return content
+      .map((item) => {
+        if (
+          item &&
+          typeof item === "object" &&
+          "type" in item &&
+          item.type === "text" &&
+          "text" in item &&
+          typeof item.text === "string"
+        ) {
+          return item.text;
+        }
+        return "";
+      })
+      .join("")
+      .trim();
+  }
+  return "";
+}
+
+async function detectIntent(
+  openRouter: OpenRouter,
+  content: string,
+  historySummary?: string
+): Promise<ChatIntent> {
+  const systemInstruction = `Analyze the user's message and decide whether Xelma needs live web search to answer accurately.
+Classify as ONE of:
+- SEARCH: The user is asking for current or live web information, news, prices, exchange rates, weather, sports scores, recent releases/events, verifiable real-world facts about people, companies, places, or products, explicit requests to search/look up online, or follow-up questions continuing a recent search topic.
+- CHAT: Greetings, casual conversation, personal productivity/schedule/goal planning, drafting or rewriting messages provided by the user, brainstorming, coding/math, or questions about Xelma itself.
+
+Reply with ONLY one word: SEARCH or CHAT.`;
+
+  const userPrompt = `${historySummary ? `RECENT HISTORY:\n${historySummary}\n` : ""}USER MESSAGE: "${content}"`;
+
+  for (const model of INTENT_MODELS) {
+    try {
+      const result = await openRouter.chat.send({
+        chatRequest: {
+          model,
+          stream: false,
+          temperature: 0,
+          maxTokens: 16,
+          messages: [
+            { role: "system", content: systemInstruction },
+            { role: "user", content: userPrompt },
+          ],
+        },
+      });
+
+      const rawText = extractOpenRouterText(
+        result.choices?.[0]?.message?.content
+      ).toUpperCase();
+      if (rawText.includes("SEARCH")) return "SEARCH";
+      if (rawText.includes("CHAT")) return "CHAT";
+    } catch (err) {
+      console.warn(`[Chat] Intent detection failed on ${model}:`, err);
+    }
+  }
+
+  return "CHAT";
 }
 
 /**
@@ -226,6 +323,7 @@ export const retryMessage = mutation({
       content: "",
       status: "pending",
       errorMessage: undefined,
+      sources: undefined,
       model: XELMA_MODEL,
     });
 
@@ -293,6 +391,7 @@ export const updateAssistantMessage = internalMutation({
     status: chatStatusValidator,
     model: v.optional(v.string()),
     errorMessage: v.optional(v.string()),
+    sources: v.optional(v.array(chatSourceValidator)),
     tokenUsage: v.optional(
       v.object({
         promptTokens: v.number(),
@@ -314,6 +413,7 @@ export const updateAssistantMessage = internalMutation({
       status: args.status,
       model: args.model ?? existing.model,
       errorMessage: args.errorMessage,
+      ...(args.sources !== undefined ? { sources: args.sources } : {}),
       tokenUsage: args.tokenUsage,
     });
 
@@ -352,10 +452,63 @@ export const generateReply = internalAction({
         appTitle: "Xelma by Omyann Technologies",
       });
 
+      const lastHistoryItem = context.history[context.history.length - 1];
+      const latestUserMessage =
+        lastHistoryItem?.role === "user" ? lastHistoryItem : undefined;
+
+      let leanNews = "";
+      let capturedSources: ChatSource[] = [];
+
+      if (latestUserMessage) {
+        const priorHistory = context.history.slice(0, -1);
+        const recentHistorySummary = priorHistory
+          .slice(-6)
+          .map((m) => `${m.role.toUpperCase()}: ${m.content}`)
+          .join("\n");
+
+        const intent = await detectIntent(
+          openRouter,
+          latestUserMessage.content,
+          recentHistorySummary || undefined
+        );
+
+        if (intent === "SEARCH") {
+          try {
+            const searchResult = (await ctx.runAction(internal.brave.search, {
+              query: latestUserMessage.content,
+              history: priorHistory,
+            })) as { leanNews: string; sources: ChatSource[] };
+
+            if (searchResult.leanNews && searchResult.sources.length > 0) {
+              leanNews = searchResult.leanNews;
+              capturedSources = searchResult.sources;
+            }
+          } catch (searchErr) {
+            console.warn(
+              "[Chat] Brave search failed, falling back to normal chat:",
+              searchErr
+            );
+          }
+        }
+      }
+
+      const isSearchReply = leanNews.length > 0;
       const systemPrompt = buildXelmaSystemPrompt({
         userName: context.userName,
         timezone: context.timezone,
+        isSearch: isSearchReply,
       });
+
+      const messagesForModel =
+        isSearchReply && latestUserMessage
+          ? [
+              ...context.history.slice(0, -1),
+              {
+                role: "user" as const,
+                content: `WEB SEARCH RESULTS:\n${leanNews}\n\nUSER QUESTION: ${latestUserMessage.content}`,
+              },
+            ]
+          : context.history;
 
       const stream = await openRouter.chat.send({
         chatRequest: {
@@ -363,7 +516,7 @@ export const generateReply = internalAction({
           stream: true,
           messages: [
             { role: "system", content: systemPrompt },
-            ...context.history,
+            ...messagesForModel,
           ],
         },
       });
@@ -426,6 +579,7 @@ export const generateReply = internalAction({
         content: finalContent,
         status: "complete",
         model: resolvedModel,
+        ...(capturedSources.length > 0 ? { sources: capturedSources } : {}),
         tokenUsage,
       });
     } catch (err) {

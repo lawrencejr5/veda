@@ -9,6 +9,7 @@
  */
 
 import type * as auth from "../auth.js";
+import type * as brave from "../brave.js";
 import type * as chat from "../chat.js";
 import type * as http from "../http.js";
 import type * as session from "../session.js";
@@ -23,6 +24,7 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   auth: typeof auth;
+  brave: typeof brave;
   chat: typeof chat;
   http: typeof http;
   session: typeof session;

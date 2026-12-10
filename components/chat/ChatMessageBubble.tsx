@@ -11,6 +11,10 @@ import {
   View,
 } from "react-native";
 
+import {
+  ChatSourcesPill,
+  type ChatSource,
+} from "@/components/chat/ChatSourcesSheet";
 import { useColorScheme } from "@/components/useColorScheme";
 import Colors, { type ThemeColors } from "@/constants/Colors";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
@@ -21,6 +25,7 @@ const APP_ICON_SOURCE = require("../../assets/images/icon.png");
 type ChatMessageBubbleProps = {
   message: Doc<"chats">;
   onRetry?: (assistantChatId: Id<"chats">) => void;
+  onPressSources?: (sources: ChatSource[]) => void;
 };
 
 type InlineToken =
@@ -260,6 +265,7 @@ function FormattedAssistantText({
 export function ChatMessageBubble({
   message,
   onRetry,
+  onPressSources,
 }: ChatMessageBubbleProps) {
   const colorScheme = useColorScheme();
   const colors = Colors[colorScheme];
@@ -375,12 +381,20 @@ export function ChatMessageBubble({
           )}
         </View>
       ) : (
-        <FormattedAssistantText
-          content={message.content}
-          colors={colors}
-          isStreaming={isStreaming}
-          lottieColorFilters={lottieColorFilters}
-        />
+        <>
+          <FormattedAssistantText
+            content={message.content}
+            colors={colors}
+            isStreaming={isStreaming}
+            lottieColorFilters={lottieColorFilters}
+          />
+          {!isStreaming && message.sources && message.sources.length > 0 && (
+            <ChatSourcesPill
+              sources={message.sources}
+              onPress={() => onPressSources?.(message.sources!)}
+            />
+          )}
+        </>
       )}
     </View>
   );

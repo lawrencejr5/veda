@@ -6,6 +6,7 @@ import {
   calendarSyncProviderValidator,
   chatInputModeValidator,
   chatRoleValidator,
+  chatSourceValidator,
   chatStatusValidator,
   connectedPlatformValidator,
   connectionStatusValidator,
@@ -139,6 +140,9 @@ export default defineSchema({
     relatedInsightId: v.optional(v.id("insights")),
     relatedScheduleId: v.optional(v.id("schedules")),
     relatedGoalId: v.optional(v.id("goals")),
+
+    // Optional web search sources attached to search-backed assistant replies
+    sources: v.optional(v.array(chatSourceValidator)),
 
     // Optional AI tool calls & OpenRouter model/usage metadata
     toolCalls: v.optional(

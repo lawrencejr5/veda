@@ -1,7 +1,11 @@
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { FlatList, StyleSheet, View } from "react-native";
 
 import { ChatMessageBubble } from "@/components/chat/ChatMessageBubble";
+import {
+  ChatSourcesSheet,
+  type ChatSource,
+} from "@/components/chat/ChatSourcesSheet";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 
 type ChatMessageListProps = {
@@ -25,6 +29,7 @@ export function ChatMessageList({
   scrollToEndTrigger = 0,
 }: ChatMessageListProps) {
   const listRef = useRef<FlatList<Doc<"chats">>>(null);
+  const [activeSources, setActiveSources] = useState<ChatSource[] | null>(null);
 
   // True whenever the user is at/near the end of the chat.
   // Only released when the user actively drags upward, never by synthetic
@@ -89,91 +94,102 @@ export function ChatMessageList({
   const footerHeight = bottomPadding + keyboardInset;
 
   return (
-    <FlatList
-      ref={listRef}
-      style={styles.list}
-      data={messages}
-      keyExtractor={(item) => item._id}
-      renderItem={({ item }) => (
-        <ChatMessageBubble message={item} onRetry={onRetry} />
-      )}
-      contentContainerStyle={styles.contentContainer}
-      ListFooterComponent={<View style={{ height: footerHeight }} />}
-      scrollIndicatorInsets={{ bottom: keyboardInset }}
-      ItemSeparatorComponent={() => <View style={styles.separator} />}
-      contentInsetAdjustmentBehavior="never"
-      automaticallyAdjustContentInsets={false}
-      showsVerticalScrollIndicator={false}
-      keyboardDismissMode="none"
-      keyboardShouldPersistTaps="handled"
-      scrollEventThrottle={16}
-      onTouchStart={(event) => {
-        touchStartRef.current = {
-          x: event.nativeEvent.pageX,
-          y: event.nativeEvent.pageY,
-        };
-        dismissedInGestureRef.current = false;
-      }}
-      onTouchMove={(event) => {
-        if (
-          !isKeyboardOpen ||
-          dismissedInGestureRef.current ||
-          !touchStartRef.current
-        ) {
-          return;
-        }
-        const dx = event.nativeEvent.pageX - touchStartRef.current.x;
-        const dy = event.nativeEvent.pageY - touchStartRef.current.y;
-        // Swiping down (scrolling toward the top of the chat) dismisses the keyboard.
-        if (dy > 24 && dy > Math.abs(dx)) {
-          dismissedInGestureRef.current = true;
-          onDismissKeyboard?.();
-        }
-      }}
-      onTouchEnd={() => {
-        touchStartRef.current = null;
-      }}
-      onTouchCancel={() => {
-        touchStartRef.current = null;
-      }}
-      onLayout={(event) => {
-        viewportHeightRef.current = event.nativeEvent.layout.height;
-        if (pinnedToBottomRef.current && !isUserDraggingRef.current) {
-          scrollToBottomNow(false);
-        }
-      }}
-      onContentSizeChange={(_w, h) => {
-        contentHeightRef.current = h;
-        const overflows = h > viewportHeightRef.current;
-        if (!overflows) {
-          pinnedToBottomRef.current = true;
-          return;
-        }
-        if (pinnedToBottomRef.current && !isUserDraggingRef.current) {
-          scrollToBottomNow(true);
-        }
-      }}
-      onScrollBeginDrag={() => {
-        isUserDraggingRef.current = true;
-        pinnedToBottomRef.current = false;
-      }}
-      onScrollEndDrag={(event) => {
-        isUserDraggingRef.current = false;
-        const { contentOffset, contentSize, layoutMeasurement } =
-          event.nativeEvent;
-        const distanceFromBottom =
-          contentSize.height - (contentOffset.y + layoutMeasurement.height);
-        pinnedToBottomRef.current = distanceFromBottom < 72;
-      }}
-      onMomentumScrollEnd={(event) => {
-        isUserDraggingRef.current = false;
-        const { contentOffset, contentSize, layoutMeasurement } =
-          event.nativeEvent;
-        const distanceFromBottom =
-          contentSize.height - (contentOffset.y + layoutMeasurement.height);
-        pinnedToBottomRef.current = distanceFromBottom < 72;
-      }}
-    />
+    <>
+      <FlatList
+        ref={listRef}
+        style={styles.list}
+        data={messages}
+        keyExtractor={(item) => item._id}
+        renderItem={({ item }) => (
+          <ChatMessageBubble
+            message={item}
+            onRetry={onRetry}
+            onPressSources={setActiveSources}
+          />
+        )}
+        contentContainerStyle={styles.contentContainer}
+        ListFooterComponent={<View style={{ height: footerHeight }} />}
+        scrollIndicatorInsets={{ bottom: keyboardInset }}
+        ItemSeparatorComponent={() => <View style={styles.separator} />}
+        contentInsetAdjustmentBehavior="never"
+        automaticallyAdjustContentInsets={false}
+        showsVerticalScrollIndicator={false}
+        keyboardDismissMode="none"
+        keyboardShouldPersistTaps="handled"
+        scrollEventThrottle={16}
+        onTouchStart={(event) => {
+          touchStartRef.current = {
+            x: event.nativeEvent.pageX,
+            y: event.nativeEvent.pageY,
+          };
+          dismissedInGestureRef.current = false;
+        }}
+        onTouchMove={(event) => {
+          if (
+            !isKeyboardOpen ||
+            dismissedInGestureRef.current ||
+            !touchStartRef.current
+          ) {
+            return;
+          }
+          const dx = event.nativeEvent.pageX - touchStartRef.current.x;
+          const dy = event.nativeEvent.pageY - touchStartRef.current.y;
+          // Swiping down (scrolling toward the top of the chat) dismisses the keyboard.
+          if (dy > 24 && dy > Math.abs(dx)) {
+            dismissedInGestureRef.current = true;
+            onDismissKeyboard?.();
+          }
+        }}
+        onTouchEnd={() => {
+          touchStartRef.current = null;
+        }}
+        onTouchCancel={() => {
+          touchStartRef.current = null;
+        }}
+        onLayout={(event) => {
+          viewportHeightRef.current = event.nativeEvent.layout.height;
+          if (pinnedToBottomRef.current && !isUserDraggingRef.current) {
+            scrollToBottomNow(false);
+          }
+        }}
+        onContentSizeChange={(_w, h) => {
+          contentHeightRef.current = h;
+          const overflows = h > viewportHeightRef.current;
+          if (!overflows) {
+            pinnedToBottomRef.current = true;
+            return;
+          }
+          if (pinnedToBottomRef.current && !isUserDraggingRef.current) {
+            scrollToBottomNow(true);
+          }
+        }}
+        onScrollBeginDrag={() => {
+          isUserDraggingRef.current = true;
+          pinnedToBottomRef.current = false;
+        }}
+        onScrollEndDrag={(event) => {
+          isUserDraggingRef.current = false;
+          const { contentOffset, contentSize, layoutMeasurement } =
+            event.nativeEvent;
+          const distanceFromBottom =
+            contentSize.height - (contentOffset.y + layoutMeasurement.height);
+          pinnedToBottomRef.current = distanceFromBottom < 72;
+        }}
+        onMomentumScrollEnd={(event) => {
+          isUserDraggingRef.current = false;
+          const { contentOffset, contentSize, layoutMeasurement } =
+            event.nativeEvent;
+          const distanceFromBottom =
+            contentSize.height - (contentOffset.y + layoutMeasurement.height);
+          pinnedToBottomRef.current = distanceFromBottom < 72;
+        }}
+      />
+
+      <ChatSourcesSheet
+        sources={activeSources}
+        onClose={() => setActiveSources(null)}
+      />
+    </>
   );
 }
 
