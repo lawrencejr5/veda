@@ -356,7 +356,7 @@ export default function HomeScreen() {
     setBubbleMenuTarget(null);
     pendingStopLocalIdRef.current = null;
     pendingUndoLocalIdRef.current = null;
-    router.setParams({ sessionId: undefined });
+    router.setParams({ sessionId: "" });
   }, [dismissKeyboard]);
 
   const handleSelectSuggestion = (suggestion: SuggestionItem) => {
@@ -457,7 +457,7 @@ export default function HomeScreen() {
           })
             .then((undoResult) => {
               if (undoResult.sessionDeleted) {
-                router.setParams({ sessionId: undefined });
+                router.setParams({ sessionId: "" });
               }
             })
             .catch(() => {});
@@ -542,7 +542,7 @@ export default function HomeScreen() {
           void undoLastMessageMutation({ userChatId: resolvedUserId })
             .then((undoResult) => {
               if (undoResult.sessionDeleted) {
-                router.setParams({ sessionId: undefined });
+                router.setParams({ sessionId: "" });
               }
             })
             .catch(() => {
@@ -560,7 +560,7 @@ export default function HomeScreen() {
       void undoLastMessageMutation({ userChatId })
         .then((undoResult) => {
           if (undoResult.sessionDeleted) {
-            router.setParams({ sessionId: undefined });
+            router.setParams({ sessionId: "" });
           }
         })
         .catch(() => {

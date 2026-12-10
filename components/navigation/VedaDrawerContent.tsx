@@ -122,7 +122,7 @@ export function VedaDrawerContent(props: DrawerContentComponentProps) {
 
   const handleNewChat = () => {
     triggerHaptic();
-    navigation.navigate("index", { sessionId: undefined });
+    navigation.navigate("index", { sessionId: "" });
     navigation.closeDrawer();
   };
 
@@ -147,11 +147,14 @@ export function VedaDrawerContent(props: DrawerContentComponentProps) {
           text: "Delete",
           style: "destructive",
           onPress: () => {
-            void removeSession({ sessionId: session._id }).then(() => {
-              if (activeSessionId === session._id) {
-                navigation.navigate("index", { sessionId: undefined });
-              }
-            });
+            void removeSession({ sessionId: session._id })
+              .then(() => {
+                navigation.navigate("index", { sessionId: "" });
+                navigation.closeDrawer();
+              })
+              .catch(() => {
+                Alert.alert("Could not delete", "Please try again.");
+              });
           },
         },
       ]
@@ -219,7 +222,7 @@ export function VedaDrawerContent(props: DrawerContentComponentProps) {
                 onPress={() => {
                   triggerHaptic();
                   if (item.routeName === "index") {
-                    navigation.navigate("index", { sessionId: undefined });
+                    navigation.navigate("index", { sessionId: "" });
                   } else {
                     navigation.navigate(item.routeName);
                   }

@@ -1,5 +1,8 @@
+import Ionicons from "@expo/vector-icons/Ionicons";
+import * as Haptics from "expo-haptics";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { FlatList, StyleSheet, View } from "react-native";
+import { FlatList, Platform, Pressable, StyleSheet, View } from "react-native";
+import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 
 import { type BubbleAnchorRect } from "@/components/chat/ChatBubbleFloatingMenu";
 import {
@@ -11,6 +14,8 @@ import {
   type ChatSource,
   type ChatSourcesSheetRef,
 } from "@/components/chat/ChatSourcesSheet";
+import { useColorScheme } from "@/components/useColorScheme";
+import Colors from "@/constants/Colors";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 
 type ChatMessageListProps = {
@@ -50,8 +55,11 @@ export function ChatMessageList({
   anchorLatestTurn = false,
   scrollToEndTrigger = 0,
 }: ChatMessageListProps) {
+  const colorScheme = useColorScheme();
+  const colors = Colors[colorScheme];
   const listRef = useRef<FlatList<Doc<"chats">>>(null);
   const sourcesSheetRef = useRef<ChatSourcesSheetRef>(null);
+  const [showScrollToBottom, setShowScrollToBottom] = useState(false);
   const [viewportHeight, setViewportHeight] = useState(0);
   const [measuredUser, setMeasuredUser] = useState<{
     id: string;
@@ -120,6 +128,29 @@ export function ChatMessageList({
       listRef.current?.scrollToOffset({ offset: maxOffset, animated });
     }
   }, []);
+
+  const syncScrollButtonVisibility = useCallback(
+    (contentOffsetY: number, contentHeight: number, layoutHeight: number) => {
+      const distanceFromBottom =
+        contentHeight - (contentOffsetY + layoutHeight);
+      const shouldShow =
+        contentHeight > layoutHeight + 60 && distanceFromBottom > 140;
+      setShowScrollToBottom((prev) =>
+        prev === shouldShow ? prev : shouldShow
+      );
+      return distanceFromBottom;
+    },
+    []
+  );
+
+  const handlePressScrollToBottom = useCallback(() => {
+    if (Platform.OS !== "web") {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    }
+    pinnedToBottomRef.current = true;
+    setShowScrollToBottom(false);
+    scrollToBottomNow(true);
+  }, [scrollToBottomNow]);
 
   // 1. Force scroll to end whenever the user sends a new message (keyboard open or closed).
   useEffect(() => {
@@ -190,7 +221,7 @@ export function ChatMessageList({
     (isInputFocused ? keyboardInset : Math.max(keyboardInset, extraTurnSpace));
 
   return (
-    <>
+    <View style={styles.container}>
       <FlatList
         ref={listRef}
         style={styles.list}
@@ -299,6 +330,15 @@ export function ChatMessageList({
             scrollToBottomNow(true);
           }
         }}
+        onScroll={(event) => {
+          const { contentOffset, contentSize, layoutMeasurement } =
+            event.nativeEvent;
+          syncScrollButtonVisibility(
+            contentOffset.y,
+            contentSize.height,
+            layoutMeasurement.height
+          );
+        }}
         onScrollBeginDrag={() => {
           isUserDraggingRef.current = true;
           pinnedToBottomRef.current = false;
@@ -307,26 +347,66 @@ export function ChatMessageList({
           isUserDraggingRef.current = false;
           const { contentOffset, contentSize, layoutMeasurement } =
             event.nativeEvent;
-          const distanceFromBottom =
-            contentSize.height - (contentOffset.y + layoutMeasurement.height);
+          const distanceFromBottom = syncScrollButtonVisibility(
+            contentOffset.y,
+            contentSize.height,
+            layoutMeasurement.height
+          );
           pinnedToBottomRef.current = distanceFromBottom < 72;
         }}
         onMomentumScrollEnd={(event) => {
           isUserDraggingRef.current = false;
           const { contentOffset, contentSize, layoutMeasurement } =
             event.nativeEvent;
-          const distanceFromBottom =
-            contentSize.height - (contentOffset.y + layoutMeasurement.height);
+          const distanceFromBottom = syncScrollButtonVisibility(
+            contentOffset.y,
+            contentSize.height,
+            layoutMeasurement.height
+          );
           pinnedToBottomRef.current = distanceFromBottom < 72;
         }}
       />
 
+      {showScrollToBottom && (
+        <Animated.View
+          entering={FadeIn.duration(140)}
+          exiting={FadeOut.duration(120)}
+          pointerEvents="box-none"
+          style={[
+            styles.scrollToBottomWrap,
+            { bottom: keyboardInset + 12 },
+          ]}
+        >
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Scroll to bottom"
+            onPress={handlePressScrollToBottom}
+            style={({ pressed }) => [
+              styles.scrollToBottomButton,
+              {
+                backgroundColor: colors.surfaceElevated,
+                borderColor: colors.border,
+                shadowColor: colors.shadow,
+                opacity: pressed ? 0.85 : 1,
+                transform: [{ scale: pressed ? 0.94 : 1 }],
+              },
+            ]}
+          >
+            <Ionicons name="arrow-down" size={18} color={colors.text} />
+          </Pressable>
+        </Animated.View>
+      )}
+
       <ChatSourcesSheet ref={sourcesSheetRef} />
-    </>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    position: "relative",
+  },
   list: {
     flex: 1,
   },
@@ -335,5 +415,23 @@ const styles = StyleSheet.create({
   },
   separator: {
     height: 18,
+  },
+  scrollToBottomWrap: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    alignItems: "center",
+  },
+  scrollToBottomButton: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 1,
+    shadowRadius: 12,
+    elevation: 6,
   },
 });
