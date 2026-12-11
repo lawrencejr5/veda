@@ -33,10 +33,8 @@ const INTENT_MODELS = [
   "deepseek/deepseek-v4.1-flash",
 ] as const;
 const MAX_HISTORY_MESSAGES = 24;
-const STREAM_FLUSH_INTERVAL_MS = 75;
-const STREAM_FLUSH_CHAR_DELTA = 18;
-const PREPARED_STREAM_WORD_CHUNK = 3;
-const PREPARED_STREAM_DELAY_MS = 45;
+const STREAM_FLUSH_INTERVAL_MS = 180;
+const STREAM_FLUSH_CHAR_DELTA = 96;
 
 type ChatIntent = "SEARCH" | "GOAL" | "CHAT";
 
@@ -1211,60 +1209,14 @@ export const generateReply = internalAction({
           }
 
           if (goalPlan !== null) {
-            const streamReplyText = async (
-              text: string,
-              extra?: {
-                relatedGoalId?: Id<"goals">;
-                goalAction?: "created" | "updated";
-              }
-            ) => {
-              const tokens = text.split(/(\s+)/).filter((t) => t.length > 0);
-              let assembled = "";
-              let wordsInChunk = 0;
-
-              for (let i = 0; i < tokens.length; i++) {
-                assembled += tokens[i];
-                if (!/^\s+$/.test(tokens[i])) {
-                  wordsInChunk++;
-                }
-
-                const isLast = i === tokens.length - 1;
-                if (!isLast && wordsInChunk >= PREPARED_STREAM_WORD_CHUNK) {
-                  const res = await ctx.runMutation(
-                    internal.chat.updateAssistantMessage,
-                    {
-                      sessionId: args.sessionId,
-                      assistantChatId: args.assistantChatId,
-                      content: assembled,
-                      status: "streaming",
-                      model: XELMA_MODEL,
-                    }
-                  );
-                  if (res.stopped) {
-                    return;
-                  }
-                  wordsInChunk = 0;
-                  await new Promise((resolve) =>
-                    setTimeout(resolve, PREPARED_STREAM_DELAY_MS)
-                  );
-                }
-              }
-
+            if (goalPlan.action === "clarify") {
               await ctx.runMutation(internal.chat.updateAssistantMessage, {
                 sessionId: args.sessionId,
                 assistantChatId: args.assistantChatId,
-                content: text,
+                content: goalPlan.reply,
                 status: "complete",
                 model: XELMA_MODEL,
-                ...(extra?.relatedGoalId
-                  ? { relatedGoalId: extra.relatedGoalId }
-                  : {}),
-                ...(extra?.goalAction ? { goalAction: extra.goalAction } : {}),
               });
-            };
-
-            if (goalPlan.action === "clarify") {
-              await streamReplyText(goalPlan.reply);
               return null;
             }
 
@@ -1283,7 +1235,12 @@ export const generateReply = internalAction({
               }
             )) as { goalId: Id<"goals">; goalAction: "created" | "updated" };
 
-            await streamReplyText(goalPlan.reply, {
+            await ctx.runMutation(internal.chat.updateAssistantMessage, {
+              sessionId: args.sessionId,
+              assistantChatId: args.assistantChatId,
+              content: goalPlan.reply,
+              status: "complete",
+              model: XELMA_MODEL,
               relatedGoalId: saved.goalId,
               goalAction: saved.goalAction,
             });

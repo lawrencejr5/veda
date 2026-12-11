@@ -24,6 +24,7 @@ import Colors from "@/constants/Colors";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
 
 type ChatMessageListProps = {
+  sessionId?: Id<"sessions"> | null;
   messages: Doc<"chats">[];
   onRetry?: (assistantChatId: Id<"chats">) => void;
   onFeedback?: (assistantChatId: Id<"chats">, feedback: ChatFeedbackValue) => void;
@@ -48,6 +49,7 @@ const DEFAULT_USER_BUBBLE_HEIGHT = 48;
 const DEFAULT_ASSISTANT_LOADING_HEIGHT = 38;
 
 export function ChatMessageList({
+  sessionId = null,
   messages,
   onRetry,
   onFeedback,
@@ -117,17 +119,21 @@ export function ChatMessageList({
       ? measuredAssistant.height
       : DEFAULT_ASSISTANT_LOADING_HEIGHT;
 
-  // True whenever the user is at/near the end of the chat.
-  // Only released when the user actively drags upward, never by synthetic
-  // layout/keyboard-inset size changes.
-  const pinnedToBottomRef = useRef(true);
+  // Tracks whether the user is currently near the bottom (used when opening the keyboard).
+  const isNearBottomRef = useRef(true);
+  // True only when loading an existing session's history for the first time,
+  // or briefly right after tapping Send to glide the user's bubble up to 78%.
+  // Never follows AI streaming once the bubble is positioned!
+  const shouldAutoScrollOnLayoutRef = useRef(!anchorLatestTurn);
   const isUserDraggingRef = useRef(false);
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
   const dismissedInGestureRef = useRef(false);
+  const currentScrollYRef = useRef(0);
   const contentHeightRef = useRef(0);
   const viewportHeightRef = useRef(0);
   const prevKeyboardInsetRef = useRef(0);
   const prevTriggerRef = useRef(scrollToEndTrigger);
+  const prevSessionIdRef = useRef<Id<"sessions"> | null>(sessionId);
 
   const scrollToBottomNow = useCallback((animated: boolean) => {
     const maxOffset = Math.max(
@@ -135,9 +141,23 @@ export function ChatMessageList({
       contentHeightRef.current - viewportHeightRef.current
     );
     if (maxOffset > 0) {
+      currentScrollYRef.current = maxOffset;
       listRef.current?.scrollToOffset({ offset: maxOffset, animated });
     }
   }, []);
+
+  // Reset initial-load auto-scroll when switching to a different existing session
+  useEffect(() => {
+    if (sessionId !== prevSessionIdRef.current) {
+      const switchedFromExisting =
+        prevSessionIdRef.current !== null || !anchorLatestTurn;
+      prevSessionIdRef.current = sessionId;
+      if (switchedFromExisting && sessionId !== null && !anchorLatestTurn) {
+        shouldAutoScrollOnLayoutRef.current = true;
+        isNearBottomRef.current = true;
+      }
+    }
+  }, [sessionId, anchorLatestTurn]);
 
   const syncScrollButtonVisibility = useCallback(
     (contentOffsetY: number, contentHeight: number, layoutHeight: number) => {
@@ -157,20 +177,22 @@ export function ChatMessageList({
     if (Platform.OS !== "web") {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     }
-    pinnedToBottomRef.current = true;
+    isNearBottomRef.current = true;
     setShowScrollToBottom(false);
     scrollToBottomNow(true);
   }, [scrollToBottomNow]);
 
-  // 1. Force scroll to end whenever the user sends a new message (keyboard open or closed).
+  // 1. On Send: glide the user's newly sent bubble up to ~78% in the viewport ONCE,
+  // then stay completely stationary as Xelma streams downward until the user scrolls.
   useEffect(() => {
     if (scrollToEndTrigger === prevTriggerRef.current) return;
     prevTriggerRef.current = scrollToEndTrigger;
 
-    pinnedToBottomRef.current = true;
+    shouldAutoScrollOnLayoutRef.current = false;
+    isNearBottomRef.current = false;
     const raf = requestAnimationFrame(() => scrollToBottomNow(true));
     const t1 = setTimeout(() => scrollToBottomNow(true), 80);
-    const t2 = setTimeout(() => scrollToBottomNow(true), 220);
+    const t2 = setTimeout(() => scrollToBottomNow(true), 180);
     return () => {
       cancelAnimationFrame(raf);
       clearTimeout(t1);
@@ -179,14 +201,14 @@ export function ChatMessageList({
   }, [scrollToEndTrigger, scrollToBottomNow]);
 
   // 2. When the keyboard opens (or resizes taller) and the user was already
-  // at the end of the chat, immediately scroll to keep the end visible.
+  // at the bottom of the chat, scroll to keep the end visible above the keyboard.
   useEffect(() => {
     const grew = keyboardInset > prevKeyboardInsetRef.current;
     prevKeyboardInsetRef.current = keyboardInset;
 
     if (
       (grew || (isKeyboardOpen && keyboardInset > 0)) &&
-      pinnedToBottomRef.current &&
+      isNearBottomRef.current &&
       messages.length > 0
     ) {
       const raf = requestAnimationFrame(() => scrollToBottomNow(true));
@@ -326,7 +348,7 @@ export function ChatMessageList({
           const h = Math.round(event.nativeEvent.layout.height);
           viewportHeightRef.current = h;
           setViewportHeight((prev) => (Math.abs(prev - h) > 2 ? h : prev));
-          if (pinnedToBottomRef.current && !isUserDraggingRef.current) {
+          if (shouldAutoScrollOnLayoutRef.current && !isUserDraggingRef.current) {
             scrollToBottomNow(false);
           }
         }}
@@ -334,16 +356,31 @@ export function ChatMessageList({
           contentHeightRef.current = h;
           const overflows = h > viewportHeightRef.current;
           if (!overflows) {
-            pinnedToBottomRef.current = true;
+            isNearBottomRef.current = true;
+            setShowScrollToBottom(false);
             return;
           }
-          if (pinnedToBottomRef.current && !isUserDraggingRef.current) {
-            scrollToBottomNow(true);
+          if (
+            shouldAutoScrollOnLayoutRef.current &&
+            !isUserDraggingRef.current
+          ) {
+            shouldAutoScrollOnLayoutRef.current = false;
+            scrollToBottomNow(false);
+            setShowScrollToBottom(false);
+            return;
           }
+          // When staying anchored while AI streams downward, reveal the
+          // scroll-to-bottom button as soon as the reply overflows below the fold.
+          syncScrollButtonVisibility(
+            currentScrollYRef.current,
+            h,
+            viewportHeightRef.current
+          );
         }}
         onScroll={(event) => {
           const { contentOffset, contentSize, layoutMeasurement } =
             event.nativeEvent;
+          currentScrollYRef.current = contentOffset.y;
           syncScrollButtonVisibility(
             contentOffset.y,
             contentSize.height,
@@ -352,29 +389,32 @@ export function ChatMessageList({
         }}
         onScrollBeginDrag={() => {
           isUserDraggingRef.current = true;
-          pinnedToBottomRef.current = false;
+          shouldAutoScrollOnLayoutRef.current = false;
+          isNearBottomRef.current = false;
         }}
         onScrollEndDrag={(event) => {
           isUserDraggingRef.current = false;
           const { contentOffset, contentSize, layoutMeasurement } =
             event.nativeEvent;
+          currentScrollYRef.current = contentOffset.y;
           const distanceFromBottom = syncScrollButtonVisibility(
             contentOffset.y,
             contentSize.height,
             layoutMeasurement.height
           );
-          pinnedToBottomRef.current = distanceFromBottom < 72;
+          isNearBottomRef.current = distanceFromBottom < 72;
         }}
         onMomentumScrollEnd={(event) => {
           isUserDraggingRef.current = false;
           const { contentOffset, contentSize, layoutMeasurement } =
             event.nativeEvent;
+          currentScrollYRef.current = contentOffset.y;
           const distanceFromBottom = syncScrollButtonVisibility(
             contentOffset.y,
             contentSize.height,
             layoutMeasurement.height
           );
-          pinnedToBottomRef.current = distanceFromBottom < 72;
+          isNearBottomRef.current = distanceFromBottom < 72;
         }}
       />
 

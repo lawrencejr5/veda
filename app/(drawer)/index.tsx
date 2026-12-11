@@ -730,6 +730,7 @@ export default function HomeScreen() {
           {isChatting ? (
             <View key="chat-stage" style={styles.flex}>
               <ChatMessageList
+                sessionId={activeSessionId}
                 messages={displayedMessages}
                 onRetry={handleRetryMessage}
                 onFeedback={handleFeedbackMessage}

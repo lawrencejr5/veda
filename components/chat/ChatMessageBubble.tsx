@@ -36,6 +36,7 @@ import { type GoalItem } from "@/components/goals/goalsData";
 import { useColorScheme } from "@/components/useColorScheme";
 import Colors, { type ThemeColors } from "@/constants/Colors";
 import type { Doc, Id } from "@/convex/_generated/dataModel";
+import { useSmoothStreamingText } from "@/hooks/useSmoothStreamingText";
 import { copyTextToClipboard } from "@/lib/clipboard";
 
 const LOADING_JAB_SOURCE = require("../../assets/loading/loading-jab.json");
@@ -354,6 +355,10 @@ export function ChatMessageBubble({
   const [copied, setCopied] = useState(false);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const userBubbleRef = useRef<ComponentRef<typeof View>>(null);
+  const { displayedText, isRevealing } = useSmoothStreamingText(
+    message.role === "assistant" ? message.content : "",
+    message.status,
+  );
 
   useEffect(() => {
     return () => {
@@ -443,15 +448,15 @@ export function ChatMessageBubble({
   const isSearching = message.status === "searching";
   const isPlanningGoal = message.status === "planning_goal";
   const isStopped = message.status === "stopped";
+  const isError = message.status === "error";
+  const hasContent = displayedText.trim().length > 0;
   const isLoading =
     message.status === "pending" ||
     isSearching ||
     isPlanningGoal ||
-    (message.status === "streaming" && message.content.trim().length === 0);
-  const isStreaming =
-    message.status === "streaming" && message.content.trim().length > 0;
-  const isError = message.status === "error";
-  const hasContent = message.content.trim().length > 0;
+    (message.status === "streaming" && !hasContent);
+  const isActivelyStreaming =
+    (message.status === "streaming" && hasContent) || isRevealing;
 
   // Before any response text arrives, show the loading animation (no header).
   // When searching the web or planning a goal, show a pulsing status label followed by
@@ -538,13 +543,13 @@ export function ChatMessageBubble({
         <>
           {hasContent && (
             <FormattedAssistantText
-              content={message.content}
+              content={displayedText}
               colors={colors}
-              isStreaming={isStreaming}
+              isStreaming={isActivelyStreaming}
               lottieColorFilters={lottieColorFilters}
             />
           )}
-          {!isStreaming && message.relatedGoalId && (
+          {!isActivelyStreaming && message.relatedGoalId && (
             <ChatGoalCard
               goalId={message.relatedGoalId}
               action={message.goalAction}
@@ -565,7 +570,7 @@ export function ChatMessageBubble({
               </Text>
             </View>
           )}
-          {!isStreaming && hasContent && (
+          {!isActivelyStreaming && hasContent && (
             <View style={styles.assistantFooter}>
               <View style={styles.footerLeft}>
                 {message.sources && message.sources.length > 0 && (
