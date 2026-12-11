@@ -1,3 +1,5 @@
+import type { Doc } from '@/convex/_generated/dataModel';
+
 export type ScheduleCategory = 'Work' | 'Personal' | 'Focus';
 
 export type ScheduleItem = {
@@ -5,12 +7,49 @@ export type ScheduleItem = {
   dateKey: string; // YYYY-MM-DD
   title: string;
   time: string; // e.g. "7:00 AM"
+  startMinutes?: number;
   duration: string; // e.g. "30m"
+  durationMinutes?: number;
   location?: string;
+  notes?: string;
   category: ScheduleCategory;
   completed: boolean;
   isPriority?: boolean;
 };
+
+export function formatMinutesToTime(startMinutes: number): string {
+  const clamped = Math.max(0, Math.min(1439, Math.round(startMinutes)));
+  const h24 = Math.floor(clamped / 60);
+  const mins = String(clamped % 60).padStart(2, '0');
+  const period = h24 >= 12 ? 'PM' : 'AM';
+  const h12 = h24 % 12 || 12;
+  return `${h12}:${mins} ${period}`;
+}
+
+export function formatDurationMinutes(minutes: number): string {
+  const safe = Math.max(5, Math.round(minutes));
+  if (safe < 60) return `${safe}m`;
+  const hrs = Math.floor(safe / 60);
+  const rem = safe % 60;
+  return rem === 0 ? `${hrs}h` : `${hrs}h ${rem}m`;
+}
+
+export function mapConvexScheduleToItem(doc: Doc<'schedules'>): ScheduleItem {
+  return {
+    id: doc._id,
+    dateKey: doc.dateKey,
+    title: doc.title,
+    time: formatMinutesToTime(doc.startMinutes),
+    startMinutes: doc.startMinutes,
+    duration: formatDurationMinutes(doc.durationMinutes),
+    durationMinutes: doc.durationMinutes,
+    location: doc.location,
+    notes: doc.notes,
+    category: doc.category,
+    completed: doc.completed,
+    isPriority: doc.isPriority,
+  };
+}
 
 export const WEEKDAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 

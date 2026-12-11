@@ -141,6 +141,8 @@ export default defineSchema({
     // Optional links when a message acts on or creates domain entities
     relatedInsightId: v.optional(v.id("insights")),
     relatedScheduleId: v.optional(v.id("schedules")),
+    scheduleUpdated: v.optional(v.boolean()),
+    scheduleDateKey: v.optional(v.string()),
     relatedGoalId: v.optional(v.id("goals")),
     goalAction: v.optional(chatGoalActionValidator),
 

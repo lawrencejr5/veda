@@ -4,6 +4,7 @@ type ChatStatus =
   | "pending"
   | "searching"
   | "planning_goal"
+  | "updating_schedule"
   | "streaming"
   | "complete"
   | "stopped"
@@ -32,6 +33,7 @@ export function useSmoothStreamingText(
     status === "pending" ||
     status === "searching" ||
     status === "planning_goal" ||
+    status === "updating_schedule" ||
     (status === "streaming" && content.length === 0);
 
   const shouldAnimateRef = useRef(isInitiallyLive);
@@ -45,6 +47,7 @@ export function useSmoothStreamingText(
       status === "pending" ||
       status === "searching" ||
       status === "planning_goal" ||
+      status === "updating_schedule" ||
       status === "streaming"
     ) {
       shouldAnimateRef.current = true;

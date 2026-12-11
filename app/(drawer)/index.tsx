@@ -251,6 +251,7 @@ export default function HomeScreen() {
         (msg.status === "pending" ||
           msg.status === "searching" ||
           msg.status === "planning_goal" ||
+          msg.status === "updating_schedule" ||
           msg.status === "streaming")
       ) {
         return msg;

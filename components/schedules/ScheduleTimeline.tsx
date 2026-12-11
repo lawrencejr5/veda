@@ -13,15 +13,21 @@ import Colors from '@/constants/Colors';
 type ScheduleTimelineProps = {
   selectedDateKey: string;
   items: ScheduleItem[];
+  isLoading?: boolean;
   onToggleComplete: (id: string) => void;
+  onPressItem?: (item: ScheduleItem) => void;
   onPressAdd: () => void;
+  onAskXelma?: () => void;
 };
 
 export function ScheduleTimeline({
   selectedDateKey,
   items,
+  isLoading = false,
   onToggleComplete,
+  onPressItem,
   onPressAdd,
+  onAskXelma,
 }: ScheduleTimelineProps) {
   const colorScheme = useColorScheme();
   const colors = Colors[colorScheme];
@@ -86,8 +92,45 @@ export function ScheduleTimeline({
         )}
       </View>
 
-      {/* Empty State */}
-      {items.length === 0 ? (
+      {/* Loading / Empty State / Timeline */}
+      {isLoading ? (
+        <View style={styles.skeletonList}>
+          {[0, 1].map((idx) => (
+            <View
+              key={idx}
+              style={[
+                styles.skeletonCard,
+                {
+                  backgroundColor: colors.surface,
+                  borderColor: colors.border,
+                  opacity: idx === 1 ? 0.65 : 1,
+                },
+              ]}
+            >
+              <View
+                style={[
+                  styles.skeletonLine,
+                  {
+                    width: 58,
+                    height: 16,
+                    backgroundColor: colors.surfaceMuted,
+                  },
+                ]}
+              />
+              <View
+                style={[
+                  styles.skeletonLine,
+                  {
+                    width: '78%',
+                    height: 16,
+                    backgroundColor: colors.surfaceMuted,
+                  },
+                ]}
+              />
+            </View>
+          ))}
+        </View>
+      ) : items.length === 0 ? (
         <View
           style={[
             styles.emptyCard,
@@ -113,27 +156,68 @@ export function ScheduleTimeline({
             Nothing scheduled
           </Text>
           <Text style={[styles.emptySubtitle, { color: colors.textSecondary }]}>
-            Enjoy the open day or add a routine, meeting, or focus block.
+            Ask Xelma to plan your day or add a meeting, routine, or focus block
+            yourself.
           </Text>
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => {
-              triggerHaptic();
-              onPressAdd();
-            }}
-            style={({ pressed }) => [
-              styles.emptyAddBtn,
-              {
-                backgroundColor: colors.primary,
-                opacity: pressed ? 0.85 : 1,
-              },
-            ]}
-          >
-            <Ionicons name="add" size={16} color={colors.onPrimary} />
-            <Text style={[styles.emptyAddText, { color: colors.onPrimary }]}>
-              Add schedule
-            </Text>
-          </Pressable>
+          <View style={styles.emptyActions}>
+            {onAskXelma && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Plan schedule with Xelma"
+                onPress={() => {
+                  triggerHaptic();
+                  onAskXelma();
+                }}
+                style={({ pressed }) => [
+                  styles.emptyAddBtn,
+                  {
+                    backgroundColor: colors.primary,
+                    opacity: pressed ? 0.85 : 1,
+                  },
+                ]}
+              >
+                <Ionicons
+                  name="sparkles-outline"
+                  size={15}
+                  color={colors.onPrimary}
+                />
+                <Text style={[styles.emptyAddText, { color: colors.onPrimary }]}>
+                  Ask Xelma
+                </Text>
+              </Pressable>
+            )}
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => {
+                triggerHaptic();
+                onPressAdd();
+              }}
+              style={({ pressed }) => [
+                onAskXelma ? styles.emptySecondaryBtn : styles.emptyAddBtn,
+                {
+                  backgroundColor: onAskXelma
+                    ? colors.background
+                    : colors.primary,
+                  borderColor: colors.border,
+                  opacity: pressed ? 0.85 : 1,
+                },
+              ]}
+            >
+              <Ionicons
+                name="add"
+                size={16}
+                color={onAskXelma ? colors.text : colors.onPrimary}
+              />
+              <Text
+                style={[
+                  styles.emptyAddText,
+                  { color: onAskXelma ? colors.text : colors.onPrimary },
+                ]}
+              >
+                Add schedule
+              </Text>
+            </Pressable>
+          </View>
         </View>
       ) : (
         <View style={styles.timelineList}>
@@ -215,10 +299,13 @@ export function ScheduleTimeline({
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={`${item.title}, ${item.time}`}
-                  accessibilityState={{ checked: item.completed }}
                   onPress={() => {
                     triggerHaptic();
-                    onToggleComplete(item.id);
+                    if (onPressItem) {
+                      onPressItem(item);
+                    } else {
+                      onToggleComplete(item.id);
+                    }
                   }}
                   style={({ pressed }) => [
                     styles.card,
@@ -285,7 +372,20 @@ export function ScheduleTimeline({
                     )}
                   </View>
 
-                  <View
+                  <Pressable
+                    accessibilityRole="checkbox"
+                    accessibilityLabel={
+                      item.completed
+                        ? `Mark ${item.title} incomplete`
+                        : `Mark ${item.title} complete`
+                    }
+                    accessibilityState={{ checked: item.completed }}
+                    hitSlop={10}
+                    onPress={(event) => {
+                      event.stopPropagation();
+                      triggerHaptic();
+                      onToggleComplete(item.id);
+                    }}
                     style={[
                       styles.checkCircle,
                       {
@@ -305,7 +405,7 @@ export function ScheduleTimeline({
                         color={colors.onSecondary}
                       />
                     )}
-                  </View>
+                  </Pressable>
                 </Pressable>
               </View>
             );
@@ -481,8 +581,13 @@ const styles = StyleSheet.create({
     lineHeight: 19,
     maxWidth: 260,
   },
-  emptyAddBtn: {
+  emptyActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
     marginTop: 8,
+  },
+  emptyAddBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
@@ -490,8 +595,30 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     borderRadius: 999,
   },
+  emptySecondaryBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 15,
+    paddingVertical: 10,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
   emptyAddText: {
     fontFamily: 'font-semibold',
     fontSize: 13.5,
+  },
+  skeletonList: {
+    gap: 12,
+  },
+  skeletonCard: {
+    borderRadius: 20,
+    borderWidth: 1,
+    paddingHorizontal: 16,
+    paddingVertical: 16,
+    gap: 10,
+  },
+  skeletonLine: {
+    borderRadius: 8,
   },
 });

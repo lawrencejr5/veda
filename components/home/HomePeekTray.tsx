@@ -1,4 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { useQuery } from 'convex/react';
 import * as Haptics from 'expo-haptics';
 import { useCallback, useMemo, useState } from 'react';
 import {
@@ -28,8 +29,13 @@ import {
   TodayScheduleSection,
   type ScheduleEvent,
 } from '@/components/home/TodayScheduleSection';
+import {
+  formatMinutesToTime,
+  toDateKey,
+} from '@/components/schedules/scheduleData';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
+import { api } from '@/convex/_generated/api';
 
 export const PEEK_TRAY_HEIGHT = 112;
 
@@ -58,6 +64,25 @@ export function HomePeekTray({
 }: HomePeekTrayProps) {
   const colorScheme = useColorScheme();
   const colors = Colors[colorScheme];
+
+  const todayKey = useMemo(() => toDateKey(new Date()), []);
+  const todaySchedules = useQuery(api.schedules.listByDate, {
+    dateKey: todayKey,
+  });
+
+  const peekScheduleSummary = useMemo(() => {
+    const items = todaySchedules ?? [];
+    if (items.length === 0) {
+      return { text: 'Nothing scheduled today', tag: 'Schedule' };
+    }
+    const pending = items.filter((s) => !s.completed);
+    const nextItem = pending[0] ?? items[0];
+    const remaining = Math.max(0, (pending.length || items.length) - 1);
+    return {
+      text: `${formatMinutesToTime(nextItem.startMinutes)} · ${nextItem.title}`,
+      tag: remaining > 0 ? `+${remaining} more` : 'Today',
+    };
+  }, [todaySchedules]);
 
   const [isSwipingInsight, setIsSwipingInsight] = useState(false);
 
@@ -253,10 +278,10 @@ export function HomePeekTray({
               style={[styles.peekText, { color: colors.text }]}
               numberOfLines={1}
             >
-              7:00 AM · Meeting with Nyesom Wike
+              {peekScheduleSummary.text}
             </Text>
             <Text style={[styles.peekTag, { color: colors.textMuted }]}>
-              +2 more
+              {peekScheduleSummary.tag}
             </Text>
           </View>
         </Pressable>

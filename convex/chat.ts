@@ -14,6 +14,10 @@ import {
 } from "./_generated/server";
 import type { AIGoalSnapshot } from "./goals";
 import {
+  formatMinutesTo12h,
+  type AIScheduleSnapshot,
+} from "./schedules";
+import {
   chatFeedbackValidator,
   chatGoalActionValidator,
   chatSourceValidator,
@@ -36,9 +40,10 @@ const MAX_HISTORY_MESSAGES = 24;
 const STREAM_FLUSH_INTERVAL_MS = 180;
 const STREAM_FLUSH_CHAR_DELTA = 96;
 
-type ChatIntent = "SEARCH" | "GOAL" | "CHAT";
+type ChatIntent = "SEARCH" | "GOAL" | "SCHEDULE" | "CHAT";
 
 type GoalCategory = "Career" | "Health" | "Personal" | "Finance";
+type ScheduleCategory = "Work" | "Personal" | "Focus";
 
 const VALID_GOAL_CATEGORIES = new Set<GoalCategory>([
   "Career",
@@ -46,6 +51,53 @@ const VALID_GOAL_CATEGORIES = new Set<GoalCategory>([
   "Personal",
   "Finance",
 ]);
+
+const VALID_SCHEDULE_CATEGORIES = new Set<ScheduleCategory>([
+  "Work",
+  "Personal",
+  "Focus",
+]);
+
+type ParsedScheduleOperation =
+  | {
+      type: "create";
+      title: string;
+      dateKey: string;
+      startMinutes: number;
+      durationMinutes: number;
+      category: ScheduleCategory;
+      location?: string;
+      notes?: string;
+      isPriority?: boolean;
+    }
+  | {
+      type: "update";
+      scheduleId: Id<"schedules">;
+      title?: string;
+      dateKey?: string;
+      startMinutes?: number;
+      durationMinutes?: number;
+      category?: ScheduleCategory;
+      location?: string;
+      notes?: string;
+      isPriority?: boolean;
+      completed?: boolean;
+    }
+  | {
+      type: "delete";
+      scheduleId: Id<"schedules">;
+    };
+
+type ParsedSchedulePlan =
+  | {
+      action: "mutate";
+      operations: ParsedScheduleOperation[];
+      reply: string;
+    }
+  | {
+      action: "query" | "clarify";
+      reply: string;
+    };
 
 type ParsedGoalPlan =
   | {
@@ -106,6 +158,7 @@ function buildXelmaSystemPrompt(args: {
   userName?: string;
   timezone?: string;
   isSearch?: boolean;
+  upcomingScheduleSummary?: string;
 }): string {
   const todayFormatted = new Date().toLocaleDateString("en-US", {
     weekday: "long",
@@ -139,10 +192,18 @@ function buildXelmaSystemPrompt(args: {
     "- Be warm, grounded, concise, and genuinely useful—never robotic, preachy, or overly verbose.",
     "- Lead with the most helpful answer first. Use short paragraphs or clean bullet points when structure improves readability.",
     "- Ask a brief clarifying question only when truly necessary; otherwise give a practical response and offer a logical next step.",
-    "- Be honest about what you can and cannot see: do not fabricate calendar events, emails, or external account data that the user has not shared in this conversation.",
+    "- Be honest about what you can and cannot see: refer accurately to the user's Veda schedule provided below, and never fabricate calendar events, emails, or external account data that are not listed.",
     "",
     `Context: Today is ${todayFormatted}. ${userContext}`,
   ];
+
+  if (args.upcomingScheduleSummary) {
+    lines.push(
+      "",
+      "User's Upcoming 7-Day Schedule:",
+      args.upcomingScheduleSummary
+    );
+  }
 
   if (args.isSearch) {
     lines.push(
@@ -189,11 +250,12 @@ async function detectIntent(
 ): Promise<ChatIntent> {
   const systemInstruction = `Analyze the user's message and classify what Xelma should do.
 Classify as ONE of:
+- SCHEDULE: The user wants to add, create, book, time-block, or set up one or more schedule items/meetings/appointments/routines on their calendar (even if vague like "schedule a dentist appointment"), OR is answering Xelma's follow-up clarifying questions about scheduling, OR wants to reschedule, move, edit, mark completed, cancel, or delete an existing schedule item, OR is asking to inspect/check their schedule/availability for a specific day or range (e.g. "what's on my schedule tomorrow?", "am I free next Friday at 2pm?").
 - GOAL: The user wants to create, set up, plan & save a new personal/career/health/finance goal (even if still vague like "I want to create a goal to run more"), OR is answering Xelma's follow-up clarifying questions to finish setting up a goal, OR wants to update, edit, modify, rename, reschedule, change the deadline/category/description of, add/remove/reorder/replace sub-goals/steps on, or mark steps done on ANY existing goal (including short follow-up tweaks to the active goal card in this chat such as "change deadline to next month", "add a step for X", "remove step 2", "make it 60 days", "mark step 1 done").
 - SEARCH: The user is asking for current or live web information, news, prices, exchange rates, weather, sports scores, recent releases/events, verifiable real-world facts about people, companies, places, or products, explicit requests to search/look up online, or follow-up questions continuing a recent search topic.
-- CHAT: Greetings, casual conversation, general advice/questions without asking to save or modify a goal, drafting or rewriting messages, brainstorming, coding/math, or questions about Xelma itself.
+- CHAT: Greetings, casual conversation, general advice/questions without asking to save or modify a goal or schedule, drafting or rewriting messages, brainstorming, coding/math, or questions about Xelma itself.
 
-Reply with ONLY one word: GOAL, SEARCH, or CHAT.`;
+Reply with ONLY one word: SCHEDULE, GOAL, SEARCH, or CHAT.`;
 
   const goalHint = activeSessionGoalSummary
     ? `ACTIVE GOAL IN THIS CHAT: ${activeSessionGoalSummary}\nIf the user's message asks to change, update, tweak, rename, reschedule, add/remove/edit steps, or mark progress on this goal, you MUST reply GOAL.\n`
@@ -218,6 +280,7 @@ Reply with ONLY one word: GOAL, SEARCH, or CHAT.`;
       const rawText = extractOpenRouterText(
         result.choices?.[0]?.message?.content
       ).toUpperCase();
+      if (rawText.includes("SCHEDULE")) return "SCHEDULE";
       if (rawText.includes("GOAL")) return "GOAL";
       if (rawText.includes("SEARCH")) return "SEARCH";
       if (rawText.includes("CHAT")) return "CHAT";
@@ -552,6 +615,350 @@ Rules:
   return null;
 }
 
+function normalizeScheduleCategory(raw: unknown): ScheduleCategory | undefined {
+  if (typeof raw !== "string") return undefined;
+  const trimmed = raw.trim();
+  for (const valid of VALID_SCHEDULE_CATEGORIES) {
+    if (valid.toLowerCase() === trimmed.toLowerCase()) {
+      return valid;
+    }
+  }
+  return undefined;
+}
+
+function parseTimeInputToMinutes(raw: unknown): number | undefined {
+  if (typeof raw === "number" && Number.isFinite(raw)) {
+    const rounded = Math.round(raw);
+    if (rounded >= 0 && rounded <= 1439) return rounded;
+    return undefined;
+  }
+  if (typeof raw !== "string") return undefined;
+  const str = raw.trim();
+
+  // 12-hour format: "9:30 AM", "2pm", "11:00 pm"
+  const m12 = str.match(/^(\d{1,2})(?::(\d{2}))?\s*(AM|PM)$/i);
+  if (m12) {
+    let h = Number(m12[1]);
+    const mins = m12[2] ? Number(m12[2]) : 0;
+    const period = m12[3].toUpperCase();
+    if (h < 1 || h > 12 || mins < 0 || mins > 59) return undefined;
+    if (period === "PM" && h !== 12) h += 12;
+    if (period === "AM" && h === 12) h = 0;
+    return h * 60 + mins;
+  }
+
+  // 24-hour format: "09:30", "14:00"
+  const m24 = str.match(/^(\d{1,2}):(\d{2})$/);
+  if (m24) {
+    const h = Number(m24[1]);
+    const mins = Number(m24[2]);
+    if (h < 0 || h > 23 || mins < 0 || mins > 59) return undefined;
+    return h * 60 + mins;
+  }
+
+  return undefined;
+}
+
+function parseSchedulePlanJson(
+  rawText: string,
+  existingSchedules: AIScheduleSnapshot[]
+): ParsedSchedulePlan | null {
+  const cleaned = rawText
+    .replace(/^```(?:json)?\s*/i, "")
+    .replace(/\s*```$/i, "")
+    .trim();
+  const start = cleaned.indexOf("{");
+  const end = cleaned.lastIndexOf("}");
+  if (start === -1 || end === -1 || end <= start) {
+    return null;
+  }
+
+  let parsed: Record<string, unknown>;
+  try {
+    parsed = JSON.parse(cleaned.slice(start, end + 1)) as Record<
+      string,
+      unknown
+    >;
+  } catch {
+    return null;
+  }
+
+  const action =
+    typeof parsed.action === "string" ? parsed.action.toLowerCase().trim() : "";
+  const reply =
+    typeof parsed.reply === "string" && parsed.reply.trim().length > 0
+      ? parsed.reply.trim()
+      : "";
+
+  if (action === "query" || action === "clarify") {
+    return reply ? { action, reply } : null;
+  }
+
+  if (action !== "mutate" || !Array.isArray(parsed.operations)) {
+    return null;
+  }
+
+  const matchExistingSchedule = (
+    rawId: unknown,
+    rawTitle: unknown,
+    rawDateKey: unknown
+  ): AIScheduleSnapshot | undefined => {
+    const idStr = typeof rawId === "string" ? rawId.trim() : "";
+    if (idStr) {
+      const exact = existingSchedules.find((s) => s.id === idStr);
+      if (exact) return exact;
+    }
+
+    const titleStr = (
+      typeof rawTitle === "string" ? rawTitle.trim() : idStr
+    ).toLowerCase();
+    const dateStr =
+      typeof rawDateKey === "string" && /^\d{4}-\d{2}-\d{2}$/.test(rawDateKey.trim())
+        ? rawDateKey.trim()
+        : undefined;
+
+    if (!titleStr) return undefined;
+
+    const pool = dateStr
+      ? existingSchedules.filter((s) => s.dateKey === dateStr)
+      : existingSchedules;
+
+    return (
+      pool.find((s) => s.title.toLowerCase() === titleStr) ??
+      pool.find(
+        (s) =>
+          s.title.toLowerCase().includes(titleStr) ||
+          titleStr.includes(s.title.toLowerCase())
+      ) ??
+      existingSchedules.find(
+        (s) =>
+          s.title.toLowerCase().includes(titleStr) ||
+          titleStr.includes(s.title.toLowerCase())
+      )
+    );
+  };
+
+  const operations: ParsedScheduleOperation[] = [];
+
+  for (const rawOp of parsed.operations) {
+    if (!rawOp || typeof rawOp !== "object") continue;
+    const op = rawOp as Record<string, unknown>;
+    const type =
+      typeof op.type === "string" ? op.type.toLowerCase().trim() : "";
+
+    if (type === "create") {
+      const title = typeof op.title === "string" ? op.title.trim() : "";
+      const dateKey =
+        typeof op.dateKey === "string" && /^\d{4}-\d{2}-\d{2}$/.test(op.dateKey.trim())
+          ? op.dateKey.trim()
+          : "";
+      const startMinutes =
+        parseTimeInputToMinutes(op.startMinutes) ??
+        parseTimeInputToMinutes(op.startTime);
+
+      if (!title || !dateKey || startMinutes === undefined) {
+        continue;
+      }
+
+      const rawDur =
+        typeof op.durationMinutes === "number" &&
+        Number.isFinite(op.durationMinutes)
+          ? Math.max(5, Math.min(720, Math.round(op.durationMinutes)))
+          : 30;
+
+      operations.push({
+        type: "create",
+        title,
+        dateKey,
+        startMinutes,
+        durationMinutes: rawDur,
+        category: normalizeScheduleCategory(op.category) ?? "Personal",
+        location:
+          typeof op.location === "string" && op.location.trim().length > 0
+            ? op.location.trim()
+            : undefined,
+        notes:
+          typeof op.notes === "string" && op.notes.trim().length > 0
+            ? op.notes.trim()
+            : undefined,
+        isPriority:
+          typeof op.isPriority === "boolean" ? op.isPriority : undefined,
+      });
+    } else if (type === "update") {
+      const matched = matchExistingSchedule(
+        op.scheduleId ?? op.id,
+        op.matchTitle ?? op.title,
+        op.matchDateKey ?? op.dateKey
+      );
+      if (!matched) continue;
+
+      const dateKey =
+        typeof op.dateKey === "string" && /^\d{4}-\d{2}-\d{2}$/.test(op.dateKey.trim())
+          ? op.dateKey.trim()
+          : undefined;
+      const startMinutes =
+        parseTimeInputToMinutes(op.startMinutes) ??
+        parseTimeInputToMinutes(op.startTime);
+      const durationMinutes =
+        typeof op.durationMinutes === "number" &&
+        Number.isFinite(op.durationMinutes)
+          ? Math.max(5, Math.min(720, Math.round(op.durationMinutes)))
+          : undefined;
+
+      operations.push({
+        type: "update",
+        scheduleId: matched.id,
+        title:
+          typeof op.title === "string" && op.title.trim().length > 0
+            ? op.title.trim()
+            : undefined,
+        dateKey,
+        startMinutes,
+        durationMinutes,
+        category: normalizeScheduleCategory(op.category),
+        location:
+          typeof op.location === "string" ? op.location.trim() : undefined,
+        notes: typeof op.notes === "string" ? op.notes.trim() : undefined,
+        isPriority:
+          typeof op.isPriority === "boolean" ? op.isPriority : undefined,
+        completed:
+          typeof op.completed === "boolean" ? op.completed : undefined,
+      });
+    } else if (type === "delete") {
+      const matched = matchExistingSchedule(
+        op.scheduleId ?? op.id,
+        op.matchTitle ?? op.title,
+        op.matchDateKey ?? op.dateKey
+      );
+      if (!matched) continue;
+      operations.push({
+        type: "delete",
+        scheduleId: matched.id,
+      });
+    }
+  }
+
+  if (operations.length === 0) {
+    return reply ? { action: "clarify", reply } : null;
+  }
+
+  return {
+    action: "mutate",
+    operations,
+    reply: reply || "I've updated your schedule.",
+  };
+}
+
+async function generateSchedulePlan(args: {
+  openRouter: OpenRouter;
+  userName?: string;
+  todayDateKey: string;
+  todayWeekday: string;
+  existingSchedules: AIScheduleSnapshot[];
+  history: { role: "user" | "assistant"; content: string }[];
+}): Promise<ParsedSchedulePlan | null> {
+  const existingJson =
+    args.existingSchedules.length > 0
+      ? JSON.stringify(args.existingSchedules, null, 2)
+      : "[]";
+
+  const systemPrompt = `You are Xelma, a calm, sharp personal assistant built by Omyann Technologies.
+The user is asking about their schedule or wants to create, reschedule, complete, or cancel schedule items.
+Today is ${args.todayWeekday}, ${args.todayDateKey} (YYYY-MM-DD).${args.userName ? ` You are assisting ${args.userName}.` : ""}
+
+USER'S EXISTING SCHEDULES (past 3 days through +30 days, JSON):
+${existingJson}
+
+Return ONLY valid JSON (no markdown fences, no commentary outside JSON) matching ONE of these shapes:
+
+1) Mutate schedule (create, update, and/or delete 1 or more items):
+{
+  "action": "mutate",
+  "operations": [
+    {
+      "type": "create",
+      "title": "Concise event title",
+      "dateKey": "YYYY-MM-DD",
+      "startTime": "9:00 AM",
+      "durationMinutes": 30,
+      "category": "Work" | "Personal" | "Focus",
+      "location": "optional location or short note",
+      "isPriority": false
+    },
+    {
+      "type": "update",
+      "scheduleId": "exact id from USER'S EXISTING SCHEDULES",
+      "title": "optional new title",
+      "dateKey": "optional YYYY-MM-DD",
+      "startTime": "optional e.g. 4:00 PM",
+      "durationMinutes": 45,
+      "category": "Work" | "Personal" | "Focus",
+      "location": "optional",
+      "isPriority": true,
+      "completed": true
+    },
+    {
+      "type": "delete",
+      "scheduleId": "exact id from USER'S EXISTING SCHEDULES"
+    }
+  ],
+  "reply": "Warm, concise confirmation summarizing what you added, moved, or removed (mention day & time clearly)."
+}
+
+2) Query (read-only — user is checking what's on their schedule or asking about availability):
+{
+  "action": "query",
+  "reply": "Clear, helpful answer based ONLY on USER'S EXISTING SCHEDULES above. Never invent events."
+}
+
+3) Clarify (use BEFORE creating/updating when key details like date or start time are missing, or when an existing event to update/delete is ambiguous, or if there is a direct time conflict you should confirm):
+{
+  "action": "clarify",
+  "reply": "Brief, natural follow-up question asking only the missing details (e.g., what day and time?)."
+}
+
+Rules:
+- DO NOT create a schedule item without knowing BOTH the day/date AND a start time (unless the user explicitly asks you to pick a free slot for them, in which case pick a conflict-free time using USER'S EXISTING SCHEDULES).
+- Default durationMinutes to 30 if the user didn't specify a duration (or 60 for workouts/deep work/dinners when natural).
+- Category MUST be one of: Work, Personal, Focus.
+- Compute dateKey accurately relative to today (${args.todayWeekday}, ${args.todayDateKey}).
+- When updating or deleting, ALWAYS use the exact scheduleId from USER'S EXISTING SCHEDULES.`;
+
+  for (const model of GOAL_PLANNER_MODELS) {
+    try {
+      const result = await args.openRouter.chat.send({
+        chatRequest: {
+          model,
+          stream: false,
+          temperature: 0.2,
+          maxTokens: 1400,
+          responseFormat: { type: "json_object" },
+          messages: [
+            { role: "system", content: systemPrompt },
+            ...args.history.slice(-10),
+          ],
+        },
+      });
+
+      const rawText = extractOpenRouterText(
+        result.choices?.[0]?.message?.content
+      );
+      const parsed = parseSchedulePlanJson(rawText, args.existingSchedules);
+      if (parsed !== null) {
+        return parsed;
+      }
+      console.warn(
+        `[Chat] Schedule plan JSON parse failed on ${model}:`,
+        rawText.slice(0, 260)
+      );
+    } catch (err) {
+      console.warn(`[Chat] Schedule plan generation failed on ${model}:`, err);
+    }
+  }
+
+  return null;
+}
+
 /**
  * List all messages in a chat session, ordered chronologically.
  */
@@ -873,6 +1280,9 @@ export const retryMessage = mutation({
       sources: undefined,
       relatedGoalId: undefined,
       goalAction: undefined,
+      relatedScheduleId: undefined,
+      scheduleUpdated: undefined,
+      scheduleDateKey: undefined,
       model: XELMA_MODEL,
     });
 
@@ -891,6 +1301,7 @@ type GenerationContext = {
   timezone?: string;
   latestGoalId?: Id<"goals">;
   latestGoalSummary?: string;
+  upcomingScheduleSummary: string;
   history: {
     role: "user" | "assistant";
     content: string;
@@ -941,11 +1352,38 @@ export const getGenerationContext = internalQuery({
       }
     }
 
+    // Fetch a lightweight 7-day schedule snapshot so Xelma is always schedule-aware
+    const todayKey = getTodayDateKey(user?.timezone);
+    const weekEndKey = addDaysToDateKey(todayKey, 6);
+    const upcomingSchedules = await ctx.db
+      .query("schedules")
+      .withIndex("by_userId_dateKey_startMinutes", (q) =>
+        q
+          .eq("userId", args.userId)
+          .gte("dateKey", todayKey)
+          .lte("dateKey", weekEndKey)
+      )
+      .order("asc")
+      .take(30);
+
+    const upcomingScheduleSummary =
+      upcomingSchedules.length === 0
+        ? "No upcoming events scheduled in the next 7 days."
+        : upcomingSchedules
+            .map((s) => {
+              const dayTag = s.dateKey === todayKey ? " (Today)" : "";
+              const statusTag = s.completed ? " [Done]" : "";
+              const locTag = s.location ? ` @ ${s.location}` : "";
+              return `- ${s.dateKey}${dayTag} ${formatMinutesTo12h(s.startMinutes)} (${s.durationMinutes}m): ${s.title} [${s.category}]${locTag}${statusTag}`;
+            })
+            .join("\n");
+
     return {
       userName: user?.displayName ?? user?.name,
       timezone: user?.timezone,
       latestGoalId,
       latestGoalSummary,
+      upcomingScheduleSummary,
       history: filtered.slice(-MAX_HISTORY_MESSAGES),
     };
   },
@@ -973,6 +1411,9 @@ export const updateAssistantMessage = internalMutation({
     sources: v.optional(v.array(chatSourceValidator)),
     relatedGoalId: v.optional(v.id("goals")),
     goalAction: v.optional(chatGoalActionValidator),
+    relatedScheduleId: v.optional(v.id("schedules")),
+    scheduleUpdated: v.optional(v.boolean()),
+    scheduleDateKey: v.optional(v.string()),
     tokenUsage: v.optional(
       v.object({
         promptTokens: v.number(),
@@ -1019,6 +1460,15 @@ export const updateAssistantMessage = internalMutation({
         ? { relatedGoalId: args.relatedGoalId }
         : {}),
       ...(args.goalAction !== undefined ? { goalAction: args.goalAction } : {}),
+      ...(args.relatedScheduleId !== undefined
+        ? { relatedScheduleId: args.relatedScheduleId }
+        : {}),
+      ...(args.scheduleUpdated !== undefined
+        ? { scheduleUpdated: args.scheduleUpdated }
+        : {}),
+      ...(args.scheduleDateKey !== undefined
+        ? { scheduleDateKey: args.scheduleDateKey }
+        : {}),
       tokenUsage: args.tokenUsage,
     });
 
@@ -1177,6 +1627,89 @@ export const generateReply = internalAction({
           return null;
         }
 
+        if (intent === "SCHEDULE") {
+          const scheduleState = await ctx.runMutation(
+            internal.chat.updateAssistantMessage,
+            {
+              sessionId: args.sessionId,
+              assistantChatId: args.assistantChatId,
+              content: "",
+              status: "updating_schedule",
+            }
+          );
+          if (scheduleState.stopped) {
+            return null;
+          }
+
+          const todayDateKey = getTodayDateKey(context.timezone);
+          const todayWeekday = new Date().toLocaleDateString("en-US", {
+            weekday: "long",
+            timeZone: context.timezone || "UTC",
+          });
+
+          const existingSchedules = (await ctx.runQuery(
+            internal.schedules.listForAI,
+            {
+              userId: args.userId,
+              todayDateKey,
+            }
+          )) as AIScheduleSnapshot[];
+
+          const schedulePlan = await generateSchedulePlan({
+            openRouter,
+            userName: context.userName,
+            todayDateKey,
+            todayWeekday,
+            existingSchedules,
+            history: context.history,
+          });
+
+          if (await checkStopped()) {
+            return null;
+          }
+
+          if (schedulePlan !== null) {
+            if (schedulePlan.action !== "mutate") {
+              await ctx.runMutation(internal.chat.updateAssistantMessage, {
+                sessionId: args.sessionId,
+                assistantChatId: args.assistantChatId,
+                content: schedulePlan.reply,
+                status: "complete",
+                model: XELMA_MODEL,
+              });
+              return null;
+            }
+
+            const applied = (await ctx.runMutation(
+              internal.schedules.applyOperationsInternal,
+              {
+                userId: args.userId,
+                operations: schedulePlan.operations,
+              }
+            )) as {
+              appliedCount: number;
+              primaryScheduleId?: Id<"schedules">;
+              primaryDateKey?: string;
+            };
+
+            await ctx.runMutation(internal.chat.updateAssistantMessage, {
+              sessionId: args.sessionId,
+              assistantChatId: args.assistantChatId,
+              content: schedulePlan.reply,
+              status: "complete",
+              model: XELMA_MODEL,
+              ...(applied.appliedCount > 0
+                ? {
+                    scheduleUpdated: true,
+                    relatedScheduleId: applied.primaryScheduleId,
+                    scheduleDateKey: applied.primaryDateKey,
+                  }
+                : {}),
+            });
+            return null;
+          }
+        }
+
         if (intent === "GOAL") {
           const goalState = await ctx.runMutation(
             internal.chat.updateAssistantMessage,
@@ -1290,6 +1823,7 @@ export const generateReply = internalAction({
         userName: context.userName,
         timezone: context.timezone,
         isSearch: isSearchReply,
+        upcomingScheduleSummary: context.upcomingScheduleSummary,
       });
 
       const messagesForModel =

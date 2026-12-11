@@ -1,10 +1,18 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { useQuery } from 'convex/react';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
+import { useMemo } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
+import {
+  formatDurationMinutes,
+  formatMinutesToTime,
+  toDateKey,
+} from '@/components/schedules/scheduleData';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
+import { api } from '@/convex/_generated/api';
 
 export type ScheduleEvent = {
   id: string;
@@ -14,39 +22,48 @@ export type ScheduleEvent = {
   isNext?: boolean;
 };
 
-const DEFAULT_SCHEDULE: ScheduleEvent[] = [
-  {
-    id: '1',
-    summary: 'You have a meeting with Nyesom Wike by 7:00 AM',
-    time: '7:00 AM',
-    locationOrTag: 'Next up · High priority',
-    isNext: true,
-  },
-  {
-    id: '2',
-    summary: 'Product design sync with the Veda team',
-    time: '11:30 AM',
-    locationOrTag: 'Google Meet · 45m',
-  },
-  {
-    id: '3',
-    summary: 'Evening wrap-up & tomorrow’s plan',
-    time: '6:00 PM',
-    locationOrTag: 'Personal · 15m',
-  },
-];
-
 type TodayScheduleSectionProps = {
   events?: ScheduleEvent[];
   onPressEvent?: (event: ScheduleEvent) => void;
 };
 
 export function TodayScheduleSection({
-  events = DEFAULT_SCHEDULE,
+  events: providedEvents,
   onPressEvent,
 }: TodayScheduleSectionProps) {
   const colorScheme = useColorScheme();
   const colors = Colors[colorScheme];
+
+  const todayKey = useMemo(() => toDateKey(new Date()), []);
+  const liveTodaySchedules = useQuery(
+    api.schedules.listByDate,
+    providedEvents === undefined ? { dateKey: todayKey } : 'skip'
+  );
+
+  const events = useMemo<ScheduleEvent[]>(() => {
+    if (providedEvents !== undefined) return providedEvents;
+    const raw = liveTodaySchedules ?? [];
+    const pending = raw.filter((item) => !item.completed);
+    const list = pending.length > 0 ? pending : raw;
+
+    return list.map((item, index) => {
+      const dur = formatDurationMinutes(item.durationMinutes);
+      const tagParts = [item.location || item.category, dur].filter(Boolean);
+      return {
+        id: item._id,
+        summary: item.title,
+        time: formatMinutesToTime(item.startMinutes),
+        locationOrTag:
+          index === 0 && !item.completed && item.isPriority
+            ? 'Next up · High priority'
+            : tagParts.join(' · '),
+        isNext: index === 0,
+      };
+    });
+  }, [providedEvents, liveTodaySchedules]);
+
+  const isLoading =
+    providedEvents === undefined && liveTodaySchedules === undefined;
 
   const featuredEvent = events.find((e) => e.isNext) ?? events[0];
   const upcomingEvents = events
@@ -85,7 +102,60 @@ export function TodayScheduleSection({
           { backgroundColor: colors.primaryContainer },
         ]}
       >
-        {featuredEvent && (
+        {isLoading ? (
+          <View
+            style={[
+              styles.emptyScheduleCard,
+              { backgroundColor: colors.surface },
+            ]}
+          >
+            <Text style={[styles.emptyMeta, { color: colors.textMuted }]}>
+              Loading today’s schedule…
+            </Text>
+          </View>
+        ) : !featuredEvent ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Open schedules"
+            onPress={() => handlePress(() => router.push('/schedules'))}
+            style={({ pressed }) => [
+              styles.emptyScheduleCard,
+              {
+                backgroundColor: colors.surface,
+                opacity: pressed ? 0.92 : 1,
+              },
+            ]}
+          >
+            <View
+              style={[
+                styles.itemIconCircle,
+                { backgroundColor: colors.surfaceMuted },
+              ]}
+            >
+              <Ionicons
+                name="calendar-clear-outline"
+                size={16}
+                color={colors.primary}
+              />
+            </View>
+            <View style={styles.laterContent}>
+              <Text style={[styles.laterTitle, { color: colors.text }]}>
+                Your day is open
+              </Text>
+              <Text
+                style={[styles.laterMeta, { color: colors.textSecondary }]}
+                numberOfLines={1}
+              >
+                Ask Xelma to plan today or add a block
+              </Text>
+            </View>
+            <Ionicons
+              name="chevron-forward"
+              size={14}
+              color={colors.textMuted}
+            />
+          </Pressable>
+        ) : (
           <Pressable
             accessibilityRole="button"
             onPress={() => handlePress(() => onPressEvent?.(featuredEvent))}
@@ -273,5 +343,17 @@ const styles = StyleSheet.create({
   laterMeta: {
     fontFamily: 'font-regular',
     fontSize: 11.5,
+  },
+  emptyScheduleCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    borderRadius: 18,
+    paddingHorizontal: 14,
+    paddingVertical: 14,
+  },
+  emptyMeta: {
+    fontFamily: 'font-regular',
+    fontSize: 13,
   },
 });

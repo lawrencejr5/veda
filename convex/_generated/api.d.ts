@@ -13,6 +13,7 @@ import type * as brave from "../brave.js";
 import type * as chat from "../chat.js";
 import type * as goals from "../goals.js";
 import type * as http from "../http.js";
+import type * as schedules from "../schedules.js";
 import type * as session from "../session.js";
 import type * as users from "../users.js";
 import type * as validators from "../validators.js";
@@ -29,6 +30,7 @@ declare const fullApi: ApiFromModules<{
   chat: typeof chat;
   goals: typeof goals;
   http: typeof http;
+  schedules: typeof schedules;
   session: typeof session;
   users: typeof users;
   validators: typeof validators;

@@ -1,5 +1,6 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import * as Haptics from "expo-haptics";
+import { router } from "expo-router";
 import LottieView from "lottie-react-native";
 import {
   type ComponentRef,
@@ -447,6 +448,7 @@ export function ChatMessageBubble({
 
   const isSearching = message.status === "searching";
   const isPlanningGoal = message.status === "planning_goal";
+  const isUpdatingSchedule = message.status === "updating_schedule";
   const isStopped = message.status === "stopped";
   const isError = message.status === "error";
   const hasContent = displayedText.trim().length > 0;
@@ -454,19 +456,26 @@ export function ChatMessageBubble({
     message.status === "pending" ||
     isSearching ||
     isPlanningGoal ||
+    isUpdatingSchedule ||
     (message.status === "streaming" && !hasContent);
   const isActivelyStreaming =
     (message.status === "streaming" && hasContent) || isRevealing;
 
   // Before any response text arrives, show the loading animation (no header).
-  // When searching the web or planning a goal, show a pulsing status label followed by
-  // a text-sized loading animation.
+  // When searching the web, planning a goal, or updating schedules, show a pulsing
+  // status label followed by a text-sized loading animation.
   if (isLoading) {
     return (
       <View style={styles.assistantSection}>
-        {isSearching || isPlanningGoal ? (
+        {isSearching || isPlanningGoal || isUpdatingSchedule ? (
           <PulsingStatusIndicator
-            label={isPlanningGoal ? "Updating your goals" : "Searching the web"}
+            label={
+              isUpdatingSchedule
+                ? "Updating your schedule"
+                : isPlanningGoal
+                  ? "Updating your goals"
+                  : "Searching the web"
+            }
             color={colors.textSecondary}
             colorFilters={lottieColorFilters}
           />
@@ -573,6 +582,49 @@ export function ChatMessageBubble({
           {!isActivelyStreaming && hasContent && (
             <View style={styles.assistantFooter}>
               <View style={styles.footerLeft}>
+                {message.scheduleUpdated && (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Schedule updated. View in Schedules"
+                    onPress={() => {
+                      triggerLightHaptic();
+                      router.navigate({
+                        pathname: "/(drawer)/schedules",
+                        params: message.scheduleDateKey
+                          ? { dateKey: message.scheduleDateKey }
+                          : {},
+                      });
+                    }}
+                    style={({ pressed }) => [
+                      styles.scheduleUpdatedPill,
+                      {
+                        backgroundColor: colors.surface,
+                        borderColor: colors.border,
+                        opacity: pressed ? 0.78 : 1,
+                        transform: [{ scale: pressed ? 0.97 : 1 }],
+                      },
+                    ]}
+                  >
+                    <Ionicons
+                      name="calendar-outline"
+                      size={13.5}
+                      color={colors.secondary}
+                    />
+                    <Text
+                      style={[
+                        styles.scheduleUpdatedText,
+                        { color: colors.textSecondary },
+                      ]}
+                    >
+                      Schedule updated
+                    </Text>
+                    <Ionicons
+                      name="chevron-forward"
+                      size={12}
+                      color={colors.textMuted}
+                    />
+                  </Pressable>
+                )}
                 {message.sources && message.sources.length > 0 && (
                   <ChatSourcesPill
                     sources={message.sources}
@@ -861,7 +913,25 @@ const styles = StyleSheet.create({
   },
   footerLeft: {
     flex: 1,
-    alignItems: "flex-start",
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: 8,
+  },
+  scheduleUpdatedPill: {
+    alignSelf: "flex-start",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  scheduleUpdatedText: {
+    fontFamily: "font-medium",
+    fontSize: 12.5,
+    letterSpacing: -0.1,
   },
   footerActions: {
     flexDirection: "row",

@@ -67,6 +67,7 @@ export const chatStatusValidator = v.union(
   v.literal("pending"),
   v.literal("searching"),
   v.literal("planning_goal"),
+  v.literal("updating_schedule"),
   v.literal("streaming"),
   v.literal("complete"),
   v.literal("stopped"),
