@@ -23,6 +23,10 @@ import {
 
 const XELMA_MODEL = "deepseek/deepseek-v4.1-flash";
 const TITLE_MODEL = "google/gemini-2.5-flash-lite";
+const GOAL_PLANNER_MODELS = [
+  "deepseek/deepseek-v4.1-flash",
+  "google/gemini-2.5-flash-lite",
+] as const;
 const INTENT_MODELS = [
   "google/gemini-2.5-flash-lite",
   "google/gemini-3.1-flash-lite",
@@ -181,18 +185,18 @@ async function detectIntent(
   openRouter: OpenRouter,
   content: string,
   historySummary?: string,
-  hasRecentSessionGoal?: boolean
+  activeSessionGoalSummary?: string
 ): Promise<ChatIntent> {
   const systemInstruction = `Analyze the user's message and classify what Xelma should do.
 Classify as ONE of:
-- GOAL: The user wants to create, set up, plan & save a new personal/career/health/finance goal with milestones, OR wants to update, modify, rename, reschedule, add/remove steps, or check off progress on an existing goal (including follow-up tweaks to a goal just created or updated in this chat).
+- GOAL: The user wants to create, set up, plan & save a new personal/career/health/finance goal with milestones, OR wants to update, edit, modify, rename, reschedule, change the deadline/category/description of, add/remove/reorder/replace sub-goals/steps on, or mark steps done on ANY existing goal (including short follow-up tweaks to the active goal card in this chat such as "change deadline to next month", "add a step for X", "remove step 2", "make it 60 days", "mark step 1 done").
 - SEARCH: The user is asking for current or live web information, news, prices, exchange rates, weather, sports scores, recent releases/events, verifiable real-world facts about people, companies, places, or products, explicit requests to search/look up online, or follow-up questions continuing a recent search topic.
-- CHAT: Greetings, casual conversation, general advice/questions without asking to save or update a goal, drafting or rewriting messages, brainstorming, coding/math, or questions about Xelma itself.
+- CHAT: Greetings, casual conversation, general advice/questions without asking to save or modify a goal, drafting or rewriting messages, brainstorming, coding/math, or questions about Xelma itself.
 
 Reply with ONLY one word: GOAL, SEARCH, or CHAT.`;
 
-  const goalHint = hasRecentSessionGoal
-    ? "NOTE: A goal card was recently created or updated in this chat session. Short follow-ups asking to change deadline, title, category, or steps should be classified as GOAL.\n"
+  const goalHint = activeSessionGoalSummary
+    ? `ACTIVE GOAL IN THIS CHAT: ${activeSessionGoalSummary}\nIf the user's message asks to change, update, tweak, rename, reschedule, add/remove/edit steps, or mark progress on this goal, you MUST reply GOAL.\n`
     : "";
   const userPrompt = `${goalHint}${historySummary ? `RECENT HISTORY:\n${historySummary}\n` : ""}USER MESSAGE: "${content}"`;
 
@@ -340,13 +344,41 @@ function parseGoalPlanJson(
   if (action === "update") {
     const requestedId =
       typeof parsed.goalId === "string" ? parsed.goalId.trim() : "";
+    const requestedTitle =
+      typeof parsed.goalTitle === "string"
+        ? parsed.goalTitle.trim()
+        : typeof parsed.title === "string"
+          ? parsed.title.trim()
+          : "";
+
+    const findByTitle = (queryTitle: string): AIGoalSnapshot | undefined => {
+      if (!queryTitle) return undefined;
+      const lower = queryTitle.toLowerCase();
+      return (
+        existingGoals.find((g) => g.title.toLowerCase() === lower) ??
+        existingGoals.find(
+          (g) =>
+            g.title.toLowerCase().includes(lower) ||
+            lower.includes(g.title.toLowerCase())
+        )
+      );
+    };
+
     const matchedGoal =
       existingGoals.find((g) => g.id === requestedId) ??
+      findByTitle(requestedId) ??
+      findByTitle(requestedTitle) ??
       (latestGoalId
         ? existingGoals.find((g) => g.id === latestGoalId)
-        : undefined);
+        : undefined) ??
+      (existingGoals.length === 1 ? existingGoals[0] : undefined);
 
     if (!matchedGoal) {
+      console.warn(
+        "[Chat] Goal update target not matched:",
+        requestedId,
+        requestedTitle
+      );
       return null;
     }
 
@@ -466,36 +498,48 @@ Return ONLY valid JSON (no markdown fences, no commentary outside JSON) matching
 
 Rules:
 - For new goals, generate 3 to 5 crisp, realistic sub-goals tailored to the user's goal and timeline.
+- For updates, ALWAYS return "action": "update" with the matching goalId from USER'S EXISTING GOALS. Do NOT return "clarify" if MOST RECENT GOAL IN THIS CHAT is provided or if the user's message clearly matches an existing goal title.
 - Always compute targetDateKey accurately relative to ${args.todayDateKey} (default to 14-30 days ahead if the user gave no deadline).
 - Category MUST be one of: Career, Health, Personal, Finance.`;
 
-  try {
-    const result = await args.openRouter.chat.send({
-      chatRequest: {
-        model: XELMA_MODEL,
-        stream: false,
-        temperature: 0.2,
-        maxTokens: 900,
-        messages: [
-          { role: "system", content: systemPrompt },
-          ...args.history.slice(-10),
-        ],
-      },
-    });
+  for (const model of GOAL_PLANNER_MODELS) {
+    try {
+      const result = await args.openRouter.chat.send({
+        chatRequest: {
+          model,
+          stream: false,
+          temperature: 0.2,
+          maxTokens: 1400,
+          responseFormat: { type: "json_object" },
+          messages: [
+            { role: "system", content: systemPrompt },
+            ...args.history.slice(-10),
+          ],
+        },
+      });
 
-    const rawText = extractOpenRouterText(
-      result.choices?.[0]?.message?.content
-    );
-    return parseGoalPlanJson(
-      rawText,
-      args.existingGoals,
-      args.latestGoalId,
-      args.todayDateKey
-    );
-  } catch (err) {
-    console.warn("[Chat] Goal plan generation failed:", err);
-    return null;
+      const rawText = extractOpenRouterText(
+        result.choices?.[0]?.message?.content
+      );
+      const parsed = parseGoalPlanJson(
+        rawText,
+        args.existingGoals,
+        args.latestGoalId,
+        args.todayDateKey
+      );
+      if (parsed !== null) {
+        return parsed;
+      }
+      console.warn(
+        `[Chat] Goal plan JSON parse failed on ${model}:`,
+        rawText.slice(0, 260)
+      );
+    } catch (err) {
+      console.warn(`[Chat] Goal plan generation failed on ${model}:`, err);
+    }
   }
+
+  return null;
 }
 
 /**
@@ -836,6 +880,7 @@ type GenerationContext = {
   userName?: string;
   timezone?: string;
   latestGoalId?: Id<"goals">;
+  latestGoalSummary?: string;
   history: {
     role: "user" | "assistant";
     content: string;
@@ -876,10 +921,21 @@ export const getGenerationContext = internalQuery({
       }
     }
 
+    let latestGoalSummary: string | undefined;
+    if (latestGoalId) {
+      const activeGoal = await ctx.db.get("goals", latestGoalId);
+      if (activeGoal && activeGoal.status !== "archived") {
+        latestGoalSummary = `"${activeGoal.title}" (${activeGoal.category}, due ${activeGoal.targetDateKey}, ${activeGoal.completedSubgoals}/${activeGoal.totalSubgoals} steps done)`;
+      } else {
+        latestGoalId = undefined;
+      }
+    }
+
     return {
       userName: user?.displayName ?? user?.name,
       timezone: user?.timezone,
       latestGoalId,
+      latestGoalSummary,
       history: filtered.slice(-MAX_HISTORY_MESSAGES),
     };
   },
@@ -921,6 +977,26 @@ export const updateAssistantMessage = internalMutation({
     if (existing === null || existing.status === "stopped") {
       // Session was deleted or user stopped generation while streaming
       return { stopped: true };
+    }
+
+    // Move any earlier card for the same goal in this session onto this new reply
+    if (args.relatedGoalId !== undefined) {
+      const sessionMessages = await ctx.db
+        .query("chats")
+        .withIndex("by_sessionId", (q) => q.eq("sessionId", args.sessionId))
+        .collect();
+
+      for (const prevMsg of sessionMessages) {
+        if (
+          prevMsg._id !== args.assistantChatId &&
+          prevMsg.relatedGoalId === args.relatedGoalId
+        ) {
+          await ctx.db.patch("chats", prevMsg._id, {
+            relatedGoalId: undefined,
+            goalAction: undefined,
+          });
+        }
+      }
     }
 
     await ctx.db.patch("chats", args.assistantChatId, {
@@ -1084,7 +1160,7 @@ export const generateReply = internalAction({
           openRouter,
           latestUserMessage.content,
           recentHistorySummary || undefined,
-          context.latestGoalId !== undefined
+          context.latestGoalSummary
         );
 
         if (await checkStopped()) {

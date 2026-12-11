@@ -2,6 +2,7 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { useMutation, useQuery } from "convex/react";
 import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
+import { useState } from "react";
 import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 
 import {
@@ -25,6 +26,7 @@ type ChatGoalCardProps = {
 export function ChatGoalCard({ goalId, action, onEdit }: ChatGoalCardProps) {
   const colorScheme = useColorScheme();
   const colors = Colors[colorScheme];
+  const [expanded, setExpanded] = useState(false);
 
   const rawGoal = useQuery(api.goals.get, { goalId });
   const toggleSubgoalMutation = useMutation(
@@ -116,6 +118,13 @@ export function ChatGoalCard({ goalId, action, onEdit }: ChatGoalCardProps) {
     }
   };
 
+  const hasSubgoals = goal.milestones.length > 0;
+  const toggleExpanded = () => {
+    if (!hasSubgoals) return;
+    hapticLight();
+    setExpanded((prev) => !prev);
+  };
+
   return (
     <View
       style={[
@@ -128,7 +137,14 @@ export function ChatGoalCard({ goalId, action, onEdit }: ChatGoalCardProps) {
     >
       {/* Top Meta Row */}
       <View style={styles.metaRow}>
-        <View style={styles.metaLeft}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={
+            expanded ? "Collapse sub-goals" : "Expand sub-goals"
+          }
+          onPress={toggleExpanded}
+          style={styles.metaLeft}
+        >
           <View
             style={[
               styles.categoryChip,
@@ -146,7 +162,7 @@ export function ChatGoalCard({ goalId, action, onEdit }: ChatGoalCardProps) {
               · {action === "updated" ? "Updated" : "Added"}
             </Text>
           )}
-        </View>
+        </Pressable>
 
         <View style={styles.metaRight}>
           <Text style={[styles.progressLabel, { color: accentColor }]}>
@@ -180,53 +196,69 @@ export function ChatGoalCard({ goalId, action, onEdit }: ChatGoalCardProps) {
         </View>
       </View>
 
-      {/* Title & Timeline */}
-      <View style={styles.headerBlock}>
-        <Text
-          style={[
-            styles.title,
-            {
-              color: colors.text,
-              textDecorationLine: completed ? "line-through" : "none",
-            },
-          ]}
-          numberOfLines={2}
-        >
-          {goal.title}
-        </Text>
-
-        <View style={styles.timelineRow}>
-          <Ionicons
-            name={completed ? "checkmark-circle" : "time-outline"}
-            size={12.5}
-            color={timelineColor}
-          />
-          <Text
-            style={[styles.timelineText, { color: timelineColor }]}
-            numberOfLines={1}
-          >
-            {timeline.label}
-          </Text>
-        </View>
-      </View>
-
-      {/* Slim Progress Bar */}
-      <View
-        style={[styles.progressTrack, { backgroundColor: colors.surfaceMuted }]}
+      {/* Pressable Card Body (Title, Timeline, Slim Progress Bar) */}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={
+          expanded ? "Hide sub-goals" : "Show sub-goals"
+        }
+        accessibilityState={{ expanded }}
+        onPress={toggleExpanded}
+        style={({ pressed }) => [
+          styles.bodyPressable,
+          { opacity: pressed && hasSubgoals ? 0.85 : 1 },
+        ]}
       >
+        <View style={styles.headerBlock}>
+          <Text
+            style={[
+              styles.title,
+              {
+                color: colors.text,
+                textDecorationLine: completed ? "line-through" : "none",
+              },
+            ]}
+            numberOfLines={2}
+          >
+            {goal.title}
+          </Text>
+
+          <View style={styles.timelineRow}>
+            <Ionicons
+              name={completed ? "checkmark-circle" : "time-outline"}
+              size={12.5}
+              color={timelineColor}
+            />
+            <Text
+              style={[styles.timelineText, { color: timelineColor }]}
+              numberOfLines={1}
+            >
+              {timeline.label}
+            </Text>
+          </View>
+        </View>
+
+        {/* Slim Progress Bar */}
         <View
           style={[
-            styles.progressFill,
-            {
-              backgroundColor: accentColor,
-              width: `${progress}%`,
-            },
+            styles.progressTrack,
+            { backgroundColor: colors.surfaceMuted },
           ]}
-        />
-      </View>
+        >
+          <View
+            style={[
+              styles.progressFill,
+              {
+                backgroundColor: accentColor,
+                width: `${progress}%`,
+              },
+            ]}
+          />
+        </View>
+      </Pressable>
 
-      {/* Compact Sub-goals Checklist */}
-      {goal.milestones.length > 0 && (
+      {/* Collapsible Sub-goals Checklist (expanded on demand) */}
+      {expanded && hasSubgoals && (
         <View style={styles.subgoalsList}>
           {goal.milestones.map((step) => (
             <Pressable
@@ -280,30 +312,32 @@ export function ChatGoalCard({ goalId, action, onEdit }: ChatGoalCardProps) {
         </View>
       )}
 
-      {/* Minimal Footer Link */}
+      {/* Minimal Footer: Expand/Collapse Steps + View in Goals */}
       <View style={[styles.footerRow, { borderTopColor: colors.divider }]}>
-        {onEdit ? (
+        {hasSubgoals ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Edit goal"
-            onPress={() => {
-              hapticLight();
-              onEdit(goal);
-            }}
+            accessibilityLabel={
+              expanded ? "Hide sub-goals" : "Show sub-goals"
+            }
+            accessibilityState={{ expanded }}
+            onPress={toggleExpanded}
             style={({ pressed }) => [
               styles.footerLink,
               { opacity: pressed ? 0.7 : 1 },
             ]}
           >
             <Ionicons
-              name="create-outline"
-              size={13.5}
+              name={expanded ? "chevron-up" : "chevron-down"}
+              size={14}
               color={colors.textSecondary}
             />
             <Text
               style={[styles.footerLinkText, { color: colors.textSecondary }]}
             >
-              Edit
+              {expanded
+                ? "Hide steps"
+                : `Show steps (${completedCount}/${goal.milestones.length})`}
             </Text>
           </Pressable>
         ) : (
@@ -408,6 +442,9 @@ const styles = StyleSheet.create({
     borderRadius: 13,
     alignItems: "center",
     justifyContent: "center",
+  },
+  bodyPressable: {
+    gap: 9,
   },
   headerBlock: {
     gap: 3,
