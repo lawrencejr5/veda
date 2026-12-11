@@ -33,8 +33,10 @@ const INTENT_MODELS = [
   "deepseek/deepseek-v4.1-flash",
 ] as const;
 const MAX_HISTORY_MESSAGES = 24;
-const STREAM_FLUSH_INTERVAL_MS = 140;
-const STREAM_FLUSH_CHAR_DELTA = 36;
+const STREAM_FLUSH_INTERVAL_MS = 75;
+const STREAM_FLUSH_CHAR_DELTA = 18;
+const PREPARED_STREAM_WORD_CHUNK = 3;
+const PREPARED_STREAM_DELAY_MS = 45;
 
 type ChatIntent = "SEARCH" | "GOAL" | "CHAT";
 
@@ -189,7 +191,7 @@ async function detectIntent(
 ): Promise<ChatIntent> {
   const systemInstruction = `Analyze the user's message and classify what Xelma should do.
 Classify as ONE of:
-- GOAL: The user wants to create, set up, plan & save a new personal/career/health/finance goal with milestones, OR wants to update, edit, modify, rename, reschedule, change the deadline/category/description of, add/remove/reorder/replace sub-goals/steps on, or mark steps done on ANY existing goal (including short follow-up tweaks to the active goal card in this chat such as "change deadline to next month", "add a step for X", "remove step 2", "make it 60 days", "mark step 1 done").
+- GOAL: The user wants to create, set up, plan & save a new personal/career/health/finance goal (even if still vague like "I want to create a goal to run more"), OR is answering Xelma's follow-up clarifying questions to finish setting up a goal, OR wants to update, edit, modify, rename, reschedule, change the deadline/category/description of, add/remove/reorder/replace sub-goals/steps on, or mark steps done on ANY existing goal (including short follow-up tweaks to the active goal card in this chat such as "change deadline to next month", "add a step for X", "remove step 2", "make it 60 days", "mark step 1 done").
 - SEARCH: The user is asking for current or live web information, news, prices, exchange rates, weather, sports scores, recent releases/events, verifiable real-world facts about people, companies, places, or products, explicit requests to search/look up online, or follow-up questions continuing a recent search topic.
 - CHAT: Greetings, casual conversation, general advice/questions without asking to save or modify a goal, drafting or rewriting messages, brainstorming, coding/math, or questions about Xelma itself.
 
@@ -490,16 +492,26 @@ Return ONLY valid JSON (no markdown fences, no commentary outside JSON) matching
   "reply": "Warm, concise 1-2 sentence confirmation of the exact update. Do NOT repeat all sub-goals as bullets."
 }
 
-3) Clarify (ONLY if the user asks to update a goal and it is genuinely impossible to tell which existing goal they mean):
+3) Clarify (use this BEFORE creating a goal when key details are missing, OR when an update target/change is genuinely ambiguous):
 {
   "action": "clarify",
-  "reply": "Brief, helpful question asking which goal they'd like to update."
+  "reply": "Warm, concise follow-up asking only the missing details (e.g., specific target, start/target end date or timeframe, and how they want the sub-goals structured) in one easy-to-answer message."
 }
 
 Rules:
-- For new goals, generate 3 to 5 crisp, realistic sub-goals tailored to the user's goal and timeline.
-- For updates, ALWAYS return "action": "update" with the matching goalId from USER'S EXISTING GOALS. Do NOT return "clarify" if MOST RECENT GOAL IN THIS CHAT is provided or if the user's message clearly matches an existing goal title.
-- Always compute targetDateKey accurately relative to ${args.todayDateKey} (default to 14-30 days ahead if the user gave no deadline).
+- DO NOT create a goal immediately if the user's request is vague or missing essential details (for example, "hey I want to create a goal to run more", "I want to save money", or "help me set a fitness goal").
+- Before returning "action": "create", check the conversation history to make sure you know:
+  1. The concrete target/outcome (e.g., distance, amount, deliverable, or frequency),
+  2. The timeframe or start/end date (when they want to achieve it by), and
+  3. Any preference on how the sub-goals/milestones should be broken down (e.g., weekly, by phase, or specific steps).
+- If 1 or more of those key details are missing and the user has NOT already answered a clarifying turn or asked you to pick defaults, return "action": "clarify" with 2-3 brief, natural follow-up questions in one short turn. Never ask for details the user already gave.
+- Proceed directly to "action": "create" when:
+  - The user already gave a clear target and deadline/timeframe (and either described their steps or left clear enough scope to break down), OR
+  - The user just answered your clarifying questions in the previous turn, OR
+  - The user explicitly asks you to decide / use reasonable defaults (e.g., "you choose", "just set it up for me").
+- For new goals, generate 3 to 5 crisp, realistic sub-goals matching the user's preferred breakdown and timeline.
+- For updates, ALWAYS return "action": "update" with the matching goalId from USER'S EXISTING GOALS when the target goal and requested change are clear. Only use "clarify" on an update if it is genuinely impossible to tell which goal or what change they want.
+- Always compute targetDateKey accurately relative to ${args.todayDateKey} (only default to 14-30 days ahead if the user explicitly asked you to pick defaults).
 - Category MUST be one of: Career, Health, Personal, Finance.`;
 
   for (const model of GOAL_PLANNER_MODELS) {
@@ -1199,14 +1211,60 @@ export const generateReply = internalAction({
           }
 
           if (goalPlan !== null) {
-            if (goalPlan.action === "clarify") {
+            const streamReplyText = async (
+              text: string,
+              extra?: {
+                relatedGoalId?: Id<"goals">;
+                goalAction?: "created" | "updated";
+              }
+            ) => {
+              const tokens = text.split(/(\s+)/).filter((t) => t.length > 0);
+              let assembled = "";
+              let wordsInChunk = 0;
+
+              for (let i = 0; i < tokens.length; i++) {
+                assembled += tokens[i];
+                if (!/^\s+$/.test(tokens[i])) {
+                  wordsInChunk++;
+                }
+
+                const isLast = i === tokens.length - 1;
+                if (!isLast && wordsInChunk >= PREPARED_STREAM_WORD_CHUNK) {
+                  const res = await ctx.runMutation(
+                    internal.chat.updateAssistantMessage,
+                    {
+                      sessionId: args.sessionId,
+                      assistantChatId: args.assistantChatId,
+                      content: assembled,
+                      status: "streaming",
+                      model: XELMA_MODEL,
+                    }
+                  );
+                  if (res.stopped) {
+                    return;
+                  }
+                  wordsInChunk = 0;
+                  await new Promise((resolve) =>
+                    setTimeout(resolve, PREPARED_STREAM_DELAY_MS)
+                  );
+                }
+              }
+
               await ctx.runMutation(internal.chat.updateAssistantMessage, {
                 sessionId: args.sessionId,
                 assistantChatId: args.assistantChatId,
-                content: goalPlan.reply,
+                content: text,
                 status: "complete",
                 model: XELMA_MODEL,
+                ...(extra?.relatedGoalId
+                  ? { relatedGoalId: extra.relatedGoalId }
+                  : {}),
+                ...(extra?.goalAction ? { goalAction: extra.goalAction } : {}),
               });
+            };
+
+            if (goalPlan.action === "clarify") {
+              await streamReplyText(goalPlan.reply);
               return null;
             }
 
@@ -1225,12 +1283,7 @@ export const generateReply = internalAction({
               }
             )) as { goalId: Id<"goals">; goalAction: "created" | "updated" };
 
-            await ctx.runMutation(internal.chat.updateAssistantMessage, {
-              sessionId: args.sessionId,
-              assistantChatId: args.assistantChatId,
-              content: goalPlan.reply,
-              status: "complete",
-              model: XELMA_MODEL,
+            await streamReplyText(goalPlan.reply, {
               relatedGoalId: saved.goalId,
               goalAction: saved.goalAction,
             });

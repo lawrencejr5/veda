@@ -84,6 +84,7 @@ export default function HomeScreen() {
     useState<ChatBubbleMenuTarget | null>(null);
   const pendingStopLocalIdRef = useRef<string | null>(null);
   const pendingUndoLocalIdRef = useRef<string | null>(null);
+  const prevSessionIdRef = useRef<Id<"sessions"> | null>(activeSessionId);
   const chatInputRef = useRef<ChatInputRef | null>(null);
 
   const [message, setMessage] = useState("");
@@ -181,6 +182,42 @@ export default function HomeScreen() {
     }
     return optimisticExchange;
   }, [optimisticExchange, activeSessionId, messages]);
+
+  // Clear optimisticExchange as soon as Convex live messages take over so it
+  // can never resurrect on Home (activeSessionId === null) after navigating away.
+  useEffect(() => {
+    if (
+      !optimisticExchange?.resolvedUserChatId ||
+      !messages?.some((m) => m._id === optimisticExchange.resolvedUserChatId)
+    ) {
+      return;
+    }
+    const syncedLocalId = optimisticExchange.localId;
+    const timer = setTimeout(() => {
+      setOptimisticExchange((prev) =>
+        prev && prev.localId === syncedLocalId ? null : prev
+      );
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [optimisticExchange, messages]);
+
+  // Whenever we navigate away from a live session (e.g. Home, New Chat, Delete
+  // in drawer, or switching to another chat), wipe transient session state.
+  useEffect(() => {
+    const prevSessionId = prevSessionIdRef.current;
+    prevSessionIdRef.current = activeSessionId;
+
+    if (prevSessionId !== null && prevSessionId !== activeSessionId) {
+      const timer = setTimeout(() => {
+        setOptimisticExchange(null);
+        setAnchoredSessionKey(null);
+        setBubbleMenuTarget(null);
+        pendingStopLocalIdRef.current = null;
+        pendingUndoLocalIdRef.current = null;
+      }, 0);
+      return () => clearTimeout(timer);
+    }
+  }, [activeSessionId]);
 
   const displayedMessages = useMemo<Doc<"chats">[]>(() => {
     const live = (messages ?? []).map((msg) => {
